@@ -41,7 +41,8 @@ newNativeAndroidDrawDevice(JNIEnv *env, jobject self, fz_context *ctx, jobject o
 	if (patchX1 > width) patchX1 = width;
 	if (patchY1 > height) patchY1 = height;
 
-	bbox.x0 = xOrigin + patchX0;
+	// Bitmap 范围
+    bbox.x0 = xOrigin + patchX0;
 	bbox.y0 = yOrigin + patchY0;
 	bbox.x1 = xOrigin + patchX1;
 	bbox.y1 = yOrigin + patchY1;
@@ -54,6 +55,7 @@ newNativeAndroidDrawDevice(JNIEnv *env, jobject self, fz_context *ctx, jobject o
 		pixmap = fz_new_pixmap_with_bbox_and_data(ctx, fz_device_rgb(ctx), bbox, NULL, 1, &dummy);
 		pixmap->stride = width * sizeof(int32_t);
 		ninfo = Memento_label(fz_malloc(ctx, sizeof(*ninfo)), "newNativeAndroidDrawDevice");
+        // 封装了Bitmap对象中的像素数据
 		ninfo->pixmap = pixmap;
 		ninfo->lock = lock;
 		ninfo->unlock = unlock;
@@ -61,6 +63,7 @@ newNativeAndroidDrawDevice(JNIEnv *env, jobject self, fz_context *ctx, jobject o
 		ninfo->yOffset = patchY0;
 		ninfo->width = width;
 		ninfo->height = height;
+        // Java层的Bitmap对象
 		ninfo->object = obj;
 		(*env)->SetLongField(env, self, fid_NativeDevice_nativeInfo, jlong_cast(ninfo));
 		(*env)->SetObjectField(env, self, fid_NativeDevice_nativeResource, obj);
@@ -74,6 +77,7 @@ newNativeAndroidDrawDevice(JNIEnv *env, jobject self, fz_context *ctx, jobject o
 			}
 		}
 		if (!err)
+            // 创建 fz_draw_device, 并注册相关函数
 			device = fz_new_draw_device(ctx, fz_identity, pixmap);
 	}
 	fz_catch(ctx)
@@ -121,6 +125,7 @@ static int androidDrawDevice_lock(JNIEnv *env, NativeDeviceInfo *info)
 
 	while (1)
 	{
+        // 获取Bitmap像素数据 到 pixels指针
 		ret = AndroidBitmap_lockPixels(env, info->object, (void **)&pixels);
 		if (ret == ANDROID_BITMAP_RESULT_SUCCESS)
 			break;
@@ -135,6 +140,7 @@ static int androidDrawDevice_lock(JNIEnv *env, NativeDeviceInfo *info)
 	}
 
 	/* Now offset pixels to allow for the page offsets */
+    // 移动到 页面内容 偏移处
 	pixels += sizeof(int32_t) * (info->xOffset + info->width * info->yOffset);
 
 	info->pixmap->samples = pixels;

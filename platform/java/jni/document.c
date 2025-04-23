@@ -26,8 +26,11 @@
 
 typedef struct
 {
+    // 指向 Java层的SeekableInputStream子类 ContentInputStream
 	jobject stream;
+    // Java数组, 调用Java层对象ContentInputStream读流时用到
 	jbyteArray array;
+    // 缓存区, 用于获取上面arrayJava数组的数据
 	jbyte buffer[8192];
 }
 SeekableStreamState;
@@ -43,21 +46,26 @@ static int SeekableInputStream_next(fz_context *ctx, fz_stream *stm, size_t max)
 	if (env == NULL)
 		fz_throw(ctx, FZ_ERROR_GENERIC, "cannot attach to JVM in SeekableInputStream_next");
 
+    // 调用Java类ContentInputStream 读取方法 读取内容至array缓冲区, 返回读取到的字节数
 	n = (*env)->CallIntMethod(env, state->stream, mid_SeekableInputStream_read, state->array);
 	if ((*env)->ExceptionCheck(env))
 		fz_throw_java_and_detach_thread(ctx, env, detach);
 
 	if (n > 0)
 	{
+        // 获取Java数组读取到的数据
 		(*env)->GetByteArrayRegion(env, state->array, 0, n, state->buffer);
 		if ((*env)->ExceptionCheck(env))
 			fz_throw_java_and_detach_thread(ctx, env, detach);
 
 		/* update stm->pos so fz_tell knows the current position */
+        // 读取内容当前处理进度
 		stm->rp = (unsigned char *)state->buffer;
+        // 读取的内容缓存 结束位置, 处理完了, 则再从流中读取一段数据
 		stm->wp = stm->rp + n;
 		stm->pos += n;
 
+        // 返回1字节的数据
 		ch = *stm->rp++;
 	}
 	else if (n < 0)
@@ -233,6 +241,8 @@ FUN(Document_finalize)(JNIEnv *env, jobject self)
 JNIEXPORT jobject JNICALL
 FUN(Document_openNativeWithStream)(JNIEnv *env, jclass cls, jstring jmagic, jobject jdocument, jobject jaccelerator)
 {
+    // 获取Thread Local Storage（线程本地存储空间）中保持的上下文
+    // 加载so的时候，调Context_initNative初始化了
 	fz_context *ctx = get_context(env);
 	fz_document *doc = NULL;
 	fz_stream *docstream = NULL;
@@ -253,11 +263,13 @@ FUN(Document_openNativeWithStream)(JNIEnv *env, jclass cls, jstring jmagic, jobj
 	fz_var(accstream);
 
 	if (!ctx) return NULL;
+    // mimetype
 	if (jmagic)
 	{
 		magic = (*env)->GetStringUTFChars(env, jmagic, NULL);
 		if (!magic) jni_throw_run(env, "cannot get characters in magic string");
 	}
+    // Java层的SeekableInputStream子类 ContentInputStream
 	if (jdocument)
 	{
 		jdoc = (*env)->NewGlobalRef(env, jdocument);
@@ -267,6 +279,7 @@ FUN(Document_openNativeWithStream)(JNIEnv *env, jclass cls, jstring jmagic, jobj
 			jni_throw_run(env, "cannot get reference to document stream");
 		}
 	}
+    // null
 	if (jaccelerator)
 	{
 		jacc = (*env)->NewGlobalRef(env, jaccelerator);
@@ -278,6 +291,8 @@ FUN(Document_openNativeWithStream)(JNIEnv *env, jclass cls, jstring jmagic, jobj
 		}
 	}
 
+    // 创建doc缓存, 创建大小与buffer一样的Java数组
+    // docstate 指针未初始化，也可以获取结构体中成员的占用空间大小
 	docarray = (*env)->NewByteArray(env, sizeof docstate->buffer);
 	if (docarray)
 		docarray = (*env)->NewGlobalRef(env, docarray);
@@ -289,6 +304,7 @@ FUN(Document_openNativeWithStream)(JNIEnv *env, jclass cls, jstring jmagic, jobj
 		jni_throw_run(env, "cannot create internal buffer for document stream");
 	}
 
+    // 创建jacc缓存
 	if (jacc)
 	{
 		accarray = (*env)->NewByteArray(env, sizeof accstate->buffer);
@@ -308,15 +324,21 @@ FUN(Document_openNativeWithStream)(JNIEnv *env, jclass cls, jstring jmagic, jobj
 	{
 		if (jdoc)
 		{
+            // 创建 本地SeekableStreamState 对象
 			/* No exceptions can occur from here to stream owning docstate, so we must not free docstate. */
 			docstate = Memento_label(fz_malloc(ctx, sizeof(SeekableStreamState)), "SeekableStreamState_docstate");
+            // 指向 Java层的SeekableInputStream子类 ContentInputStream
 			docstate->stream = jdoc;
+            // 缓存
 			docstate->array = docarray;
 
 			/* Ownership transferred to docstate. */
 			jdoc = NULL;
 			docarray = NULL;
 
+            // 创建fz_stream, 并指定相关操作函数, docstate保存在fz_stream->state字段
+            // SeekableInputStream_next 内容读取函数，内部调用 Java层 SeekableInputStream.read函数
+            // SeekableInputStream_drop 资源释放函数
 			/* Stream takes ownership of docstate. */
 			docstream = fz_new_stream(ctx, docstate, SeekableInputStream_next, SeekableInputStream_drop);
 			docstream->seek = SeekableInputStream_seek;
@@ -338,8 +360,10 @@ FUN(Document_openNativeWithStream)(JNIEnv *env, jclass cls, jstring jmagic, jobj
 			accstream->seek = SeekableInputStream_seek;
 		}
 
+        // 打开文件，并创建fz_document对象, pdf则创建pdf_document,文件流docstream保存在pdf_document->file字段
 		doc = fz_open_accelerated_document_with_stream(ctx, magic, docstream, accstream);
 	}
+    // 类似Java中的try-> finally
 	fz_always(ctx)
 	{
 		fz_drop_stream(ctx, accstream);
@@ -356,6 +380,7 @@ FUN(Document_openNativeWithStream)(JNIEnv *env, jclass cls, jstring jmagic, jobj
 		jni_rethrow(env, ctx);
 	}
 
+    // 创建Java对象Document 或者PDFDocument(pdf文件返回该对象)返回
 	return to_Document_safe_own(ctx, env, doc);
 }
 
@@ -735,6 +760,7 @@ FUN(Document_countChapters)(JNIEnv *env, jobject self)
 	if (!ctx || !doc) return 0;
 
 	fz_try(ctx)
+        // 获取文档章节数
 		count = fz_count_chapters(ctx, doc);
 	fz_catch(ctx)
 		jni_rethrow(env, ctx);
@@ -752,6 +778,7 @@ FUN(Document_countPages)(JNIEnv *env, jobject self, jint chapter)
 	if (!ctx || !doc) return 0;
 
 	fz_try(ctx)
+        // 计算每个章节的页码数
 		count = fz_count_chapter_pages(ctx, doc, chapter);
 	fz_catch(ctx)
 		jni_rethrow(env, ctx);
@@ -800,6 +827,7 @@ FUN(Document_loadPage)(JNIEnv *env, jobject self, jint chapter, jint number)
 	if (!ctx || !doc) return NULL;
 
 	fz_try(ctx)
+        // 加载页面资源
 		page = fz_load_chapter_page(ctx, doc, chapter, number);
 	fz_catch(ctx)
 		jni_rethrow(env, ctx);

@@ -3075,6 +3075,8 @@ pdf_new_run_processor(fz_context *ctx, pdf_document *doc, fz_device *dev, fz_mat
 		proc->super.push_resources = pdf_run_push_resources;
 		proc->super.pop_resources = pdf_run_pop_resources;
 
+        // 注册PDF指令处理函数,处理数据(也是渲染的一个过程), 很多内部 调用fz_list_device的函数 封装成 工程命令,保存在 fz_list_device->list 链表集合中
+
 		/* general graphics state */
 		proc->super.op_w = pdf_run_w;
 		proc->super.op_j = pdf_run_j;
@@ -3202,6 +3204,7 @@ pdf_new_run_processor(fz_context *ctx, pdf_document *doc, fz_device *dev, fz_mat
 		proc->super.requirements |= PDF_PROCESSOR_REQUIRES_DECODED_IMAGES;
 
 	proc->doc = pdf_keep_document(ctx, doc);
+    // 为 fz_list_device
 	proc->dev = dev;
 	proc->cookie = cookie;
 

@@ -50,6 +50,7 @@ fz_pool *fz_new_pool(fz_context *ctx)
 	pool = fz_malloc_struct(ctx, fz_pool);
 	fz_try(ctx)
 	{
+        // 开辟fz_pool_node
 		node = Memento_label(fz_calloc(ctx, offsetof(fz_pool_node, mem) + POOL_SIZE, 1), "fz_pool_block");
 		pool->head = pool->tail = node;
 		pool->pos = node->mem;

@@ -1202,6 +1202,7 @@ pdf_open_crypt_imp(fz_context *ctx, fz_stream *chain, pdf_crypt *crypt, pdf_cryp
 
 	len = pdf_compute_object_key(crypt, stmf, num, gen, key, 32);
 
+    // RC4加密方法
 	if (stmf->method == PDF_CRYPT_RC4)
 		return fz_open_arc4(ctx, chain, key, len);
 

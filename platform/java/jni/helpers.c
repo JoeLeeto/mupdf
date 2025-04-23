@@ -29,11 +29,16 @@ typedef struct {
 static int hit_callback(fz_context *ctx, void *opaque, int quads, fz_quad *quad)
 {
 	search_state *state = (search_state *) opaque;
+    // 获取传递过来的JNIEnv环境变量
 	JNIEnv *env = state->env;
 	jobjectArray arr;
 	int i;
 	jboolean changed = JNI_FALSE;
 
+    // 创建一个数组
+    // 一个搜索结果可能有多个四边形
+    // 1.字符串太长, 换行的话,一个搜索结果 有多个四边形
+    // 2.文字大小不一样
 	arr = (*env)->NewObjectArray(env, quads, cls_Quad, NULL);
 	if (!arr || (*env)->ExceptionCheck(env))
 	{
@@ -41,6 +46,7 @@ static int hit_callback(fz_context *ctx, void *opaque, int quads, fz_quad *quad)
 		return 1;
 	}
 
+    // 将数组arr添加到state->hits ArrayList集合中
 	changed = (*env)->CallBooleanMethod(env, state->hits, mid_ArrayList_add, arr);
 	if (!changed || (*env)->ExceptionCheck(env))
 	{
@@ -48,20 +54,24 @@ static int hit_callback(fz_context *ctx, void *opaque, int quads, fz_quad *quad)
 		return 1;
 	}
 
+    // 填充arr
 	for (i = 0; i < quads; i++)
 	{
+        // 创建 Java Quad 对象
 		jobject jquad = to_Quad_safe(ctx, env, quad[i]);
 		if (!jquad || (*env)->ExceptionCheck(env))
 		{
 			state->error = 1;
 			return 1;
 		}
+        // 添加到数组了,由数组持有引用了,下面可以删除引用了 】】】】
 		(*env)->SetObjectArrayElement(env, arr, i, jquad);
 		if ((*env)->ExceptionCheck(env))
 		{
 			state->error = 1;
 			return 1;
 		}
+        // 删除引用
 		(*env)->DeleteLocalRef(env, jquad);
 	}
 

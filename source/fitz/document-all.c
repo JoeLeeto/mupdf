@@ -36,6 +36,10 @@ extern fz_document_handler txt_document_handler;
 extern fz_document_handler office_document_handler;
 extern fz_document_handler gz_document_handler;
 
+/**
+ * 注册支持的文档格式 处理函数
+ * @param ctx
+ */
 void fz_register_document_handlers(fz_context *ctx)
 {
 #if FZ_ENABLE_PDF

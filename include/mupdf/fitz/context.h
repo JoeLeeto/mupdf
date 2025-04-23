@@ -64,6 +64,7 @@ typedef struct
 #define fz_catch(ctx) while (0); if (fz_do_catch(ctx))
 
 /**
+    这几个宏要按照下面形式，搭配使用
 	These macros provide a simple exception handling system. Use them as
 	follows:
 
@@ -825,8 +826,11 @@ typedef struct
 struct fz_context
 {
 	void *user;
+    // 跨平台内存分配、释放 函数
 	fz_alloc_context alloc;
+    // 跨平台加锁、解锁函数
 	fz_locks_context locks;
+    // 跨平台日志打印函数
 	fz_error_context error;
 	fz_warn_context warn;
 

@@ -58,8 +58,29 @@ public class Page
 	}
 
 	public native void run(Device dev, Matrix ctm, Cookie cookie);
+
+	/**
+	 * 渲染内容
+	 * @param dev
+	 * @param ctm
+	 * @param cookie
+	 */
 	public native void runPageContents(Device dev, Matrix ctm, Cookie cookie);
+
+	/**
+	 * 渲染注释
+	 * @param dev
+	 * @param ctm
+	 * @param cookie
+	 */
 	public native void runPageAnnots(Device dev, Matrix ctm, Cookie cookie);
+
+	/**
+	 * 渲染小部件
+	 * @param dev
+	 * @param ctm
+	 * @param cookie
+	 */
 	public native void runPageWidgets(Device dev, Matrix ctm, Cookie cookie);
 
 	public void run(Device dev, Matrix ctm) {
@@ -73,16 +94,37 @@ public class Page
 		return toPixmap(ctm, cs, alpha, true);
 	}
 
+	/**
+	 * 将PDF文档的绘制命令 转换成 工程命令(编辑Bitmap的命令),保存在 fz_list_device->list 链表集合中
+	 * 用于显示
+	 * @param showExtras
+	 * @return
+	 */
 	public native DisplayList toDisplayList(boolean showExtras);
 	public DisplayList toDisplayList() {
 		return toDisplayList(true);
 	}
 
+	/**
+	 * 执行PDF文档的绘制命令 转换成 结构化(标识了每个字符、行、文本块的坐标)的文件块,保存在 fz_stext_page中
+	 * 用于查找
+	 * @param options
+	 * @return
+	 */
 	public native StructuredText toStructuredText(String options);
 	public StructuredText toStructuredText() {
 		return toStructuredText(null);
 	}
 
+	/**
+	 * 搜索当前页
+	 * 可以有多个搜索结果
+	 * 	一个搜索结果可能有多个四边形
+	 * 	1.字符串太长, 换行的话,一个搜索结果 有多个四边形
+	 * 	2.文字大小不一样
+	 * @param needle 关键字
+	 * @return
+	 */
 	public native Quad[][] search(String needle);
 
 	public native byte[] textAsHtml();

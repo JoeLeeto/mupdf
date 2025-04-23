@@ -108,9 +108,11 @@ extend_xref_index(fz_context *ctx, pdf_document *doc, int newlen)
 {
 	int i;
 
+    // 开辟长度为newlen的数组, 拷贝老的数据
 	doc->xref_index = fz_realloc_array(ctx, doc->xref_index, newlen, int);
 	for (i = doc->max_xref_len; i < newlen; i++)
 	{
+        // 未使用的空间置0
 		doc->xref_index[i] = 0;
 	}
 	doc->max_xref_len = newlen;
@@ -158,6 +160,7 @@ static void pdf_resize_xref(fz_context *ctx, pdf_document *doc, int newlen)
 static void pdf_populate_next_xref_level(fz_context *ctx, pdf_document *doc)
 {
 	pdf_xref *xref;
+    // 新开内存, 并将老数据拷贝过去
 	doc->xref_sections = fz_realloc_array(ctx, doc->xref_sections, doc->num_xref_sections + 1, pdf_xref);
 	doc->num_xref_sections++;
 
@@ -205,7 +208,15 @@ int pdf_xref_len(fz_context *ctx, pdf_document *doc)
 }
 
 /* Ensure that the given xref has a single subsection
- * that covers the entire range. */
+ * that covers the entire range.
+ * */
+/**
+ * 合并指定交叉引用表 所有小节 到 一个小节,方便查找
+ * @param ctx
+ * @param doc
+ * @param num
+ * @param which 要合并小节的那个交叉引用表
+ */
 static void
 ensure_solid_xref(fz_context *ctx, pdf_document *doc, int num, int which)
 {
@@ -219,6 +230,7 @@ ensure_solid_xref(fz_context *ctx, pdf_document *doc, int num, int which)
 	if (sub != NULL && sub->next == NULL && sub->start == 0 && sub->len >= num)
 		return;
 
+    // 新建小节
 	new_sub = fz_malloc_struct(ctx, pdf_xref_subsec);
 	fz_try(ctx)
 	{
@@ -235,6 +247,7 @@ ensure_solid_xref(fz_context *ctx, pdf_document *doc, int num, int which)
 
 	/* Move objects over to the new subsection and destroy the old
 	 * ones */
+    // 遍历该交叉引用表中所有小节,合并到一个小节中
 	sub = xref->subsec;
 	while (sub != NULL)
 	{
@@ -243,6 +256,8 @@ ensure_solid_xref(fz_context *ctx, pdf_document *doc, int num, int which)
 
 		for (i = 0; i < sub->len; i++)
 		{
+            // 对象编号 作为数组索引, 保存在对应位置
+            // 如果对象编号不是连续从0开始递增的,则中间存在空缺
 			new_sub->table[i+sub->start] = sub->table[i];
 		}
 		fz_free(ctx, sub->table);
@@ -252,6 +267,7 @@ ensure_solid_xref(fz_context *ctx, pdf_document *doc, int num, int which)
 	xref->num_objects = num;
 	xref->subsec = new_sub;
 	if (doc->max_xref_len < num)
+        // table数组长度变了, 调整doc->xref_index数组长度为一样长
 		extend_xref_index(ctx, doc, num);
 }
 
@@ -314,6 +330,14 @@ pdf_xref_entry *pdf_get_populating_xref_entry(fz_context *ctx, pdf_document *doc
 
 /* It is vital that pdf_get_xref_entry_aux called with !solidify_if_needed
  * and a value object number, does NOT try/catch or throw. */
+/**
+ * 通过对象编号 找到直接对象
+ * @param ctx
+ * @param doc
+ * @param i 对象编号
+ * @param solidify_if_needed 是否合并该交叉引用表 所有小节 到 一个小节,方便查找
+ * @return 返回交叉引用表中的对象
+ */
 static
 pdf_xref_entry *pdf_get_xref_entry_aux(fz_context *ctx, pdf_document *doc, int i, int solidify_if_needed)
 {
@@ -325,6 +349,7 @@ pdf_xref_entry *pdf_get_xref_entry_aux(fz_context *ctx, pdf_document *doc, int i
 		fz_throw(ctx, FZ_ERROR_ARGUMENT, "Negative object number requested");
 
 	if (i < doc->max_xref_len)
+        // 指示该对象编号i 的对象在哪个交叉引用表, 提升查找速度
 		j = doc->xref_index[i];
 	else
 		j = 0;
@@ -359,12 +384,14 @@ pdf_xref_entry *pdf_get_xref_entry_aux(fz_context *ctx, pdf_document *doc, int i
 
 
 	/* Find the first xref section where the entry is defined. */
+    // 遍历交叉引用表
 	for (; j < doc->num_xref_sections; j++)
 	{
 		xref = &doc->xref_sections[j];
 
 		if (i < xref->num_objects)
 		{
+            // 遍历交叉引用表中小节
 			for (sub = xref->subsec; sub != NULL; sub = sub->next)
 			{
 				pdf_xref_entry *entry;
@@ -372,12 +399,14 @@ pdf_xref_entry *pdf_get_xref_entry_aux(fz_context *ctx, pdf_document *doc, int i
 				if (i < sub->start || i >= sub->start + sub->len)
 					continue;
 
+                // 找到
 				entry = &sub->table[i - sub->start];
 				if (entry->type)
 				{
 					/* Don't update xref_index if xref_base may have
 					 * influenced the value of j */
 					if (doc->xref_base == 0)
+                        // 指示该对象编号i 的对象在哪个交叉引用表, 提升查找速度
 						doc->xref_index[i] = j;
 					return entry;
 				}
@@ -440,12 +469,20 @@ pdf_xref_entry *pdf_get_xref_entry_aux(fz_context *ctx, pdf_document *doc, int i
 	 * can return a pointer. This is the only case where this function
 	 * might throw an exception, and it will never happen when we are
 	 * working within a 'solid' xref. */
-	ensure_solid_xref(ctx, doc, i+1, 0);
+	// 合并该交叉引用表 所有小节 到 一个小节
+    ensure_solid_xref(ctx, doc, i+1, 0);
 	xref = &doc->xref_sections[0];
 	sub = xref->subsec;
 	return &sub->table[i - sub->start];
 }
 
+/**
+ * 通过对象编号 找到直接对象
+ * @param ctx
+ * @param doc
+ * @param i 对象编号
+ * @return 返回交叉引用表中的对象
+ */
 pdf_xref_entry *pdf_get_xref_entry(fz_context *ctx, pdf_document *doc, int i)
 {
 	return pdf_get_xref_entry_aux(ctx, doc, i, 1);
@@ -923,11 +960,14 @@ pdf_load_version(fz_context *ctx, pdf_document *doc)
 {
 	char buf[20];
 
+    // seek 到文件开头
 	fz_seek(ctx, doc->file, 0, SEEK_SET);
+    // 读取一行
 	fz_read_line(ctx, doc->file, buf, sizeof buf);
 	if (strlen(buf) < 5 || (memcmp(buf, "%PDF-", 5) != 0 && memcmp(buf, "%FDF-", 5) != 0))
 		fz_throw(ctx, FZ_ERROR_FORMAT, "cannot recognize version marker");
 
+    // FDF 文件（即表单数据格式）
 	if (buf[1] == 'F')
 		doc->is_fdf = 1;
 
@@ -948,19 +988,24 @@ pdf_read_start_xref(fz_context *ctx, pdf_document *doc)
 
 	doc->file_size = fz_tell(ctx, doc->file);
 
+    // 指针回退 1024字节
 	t = fz_maxi64(0, doc->file_size - (int64_t)sizeof buf);
 	fz_seek(ctx, doc->file, t, SEEK_SET);
 
+    // 读取一段数据
 	n = fz_read(ctx, doc->file, buf, sizeof buf);
+    // startxref 字符串 都有9字节了
 	if (n < 9)
 		fz_throw(ctx, FZ_ERROR_FORMAT, "cannot find startxref");
 
 	i = n - 9;
+    // 从读取的内容中, 找出startxref
 	do
 	{
 		if (memcmp(buf + i, "startxref", 9) == 0)
 		{
 			i += 9;
+            // 跳过空白字符 (换行符)
 			while (i < n && iswhite(buf[i]))
 				i ++;
 			doc->startxref = 0;
@@ -1032,17 +1077,21 @@ pdf_xref_size_from_old_trailer(fz_context *ctx, pdf_document *doc)
 		fz_throw(ctx, FZ_ERROR_FORMAT, "cannot find xref marker");
 	fz_skip_space(ctx, doc->file);
 
+    // 遍历该交叉引用表 所有小节
 	while (1)
 	{
 		c = fz_peek_byte(ctx, doc->file);
 		if (!isdigit(c))
 			break;
 
+        // 读取1行字符串 保存至 buf->scratch
 		fz_read_line(ctx, doc->file, buf->scratch, buf->size);
 		s = buf->scratch;
+        // 0 18, 用" "空格分割字符串, 返回分割后的第二个字符串 即18
 		fz_strsep(&s, " "); /* ignore start */
 		if (!s)
 			fz_throw(ctx, FZ_ERROR_FORMAT, "xref subsection length missing");
+        // 该交叉引用表中 对象个数
 		len = fz_atoi(fz_strsep(&s, " "));
 		if (len < 0)
 			fz_throw(ctx, FZ_ERROR_FORMAT, "xref subsection length must be positive");
@@ -1051,6 +1100,7 @@ pdf_xref_size_from_old_trailer(fz_context *ctx, pdf_document *doc)
 		if (s && *s != '\0')
 			fz_seek(ctx, doc->file, -(2 + (int)strlen(s)), SEEK_CUR);
 
+        // 文件流当前读取位置
 		t = fz_tell(ctx, doc->file);
 		if (t < 0)
 			fz_throw(ctx, FZ_ERROR_SYSTEM, "cannot tell in file");
@@ -1059,6 +1109,7 @@ pdf_xref_size_from_old_trailer(fz_context *ctx, pdf_document *doc)
 		 * to see 19, in particular for some PCLm drivers. Cope. */
 		if (len > 0)
 		{
+            // 一个对象小节 固定占20字节, 保存至 buf->scratch
 			n = fz_read(ctx, doc->file, (unsigned char *)buf->scratch, 20);
 			if (n < 19)
 				fz_throw(ctx, FZ_ERROR_FORMAT, "malformed xref table");
@@ -1071,19 +1122,23 @@ pdf_xref_size_from_old_trailer(fz_context *ctx, pdf_document *doc)
 		if (len > (int64_t)((INT64_MAX - t) / n))
 			fz_throw(ctx, FZ_ERROR_LIMIT, "xref has too many entries");
 
+        // 跳过该小节所有对象, 下面要读取trailer中的字段
 		fz_seek(ctx, doc->file, t + n * (int64_t)len, SEEK_SET);
 	}
 
 	fz_try(ctx)
 	{
+        // trailer
 		tok = pdf_lex(ctx, doc->file, buf);
 		if (tok != PDF_TOK_TRAILER)
 			fz_throw(ctx, FZ_ERROR_FORMAT, "expected trailer marker");
 
+        // 字典开头
 		tok = pdf_lex(ctx, doc->file, buf);
 		if (tok != PDF_TOK_OPEN_DICT)
 			fz_throw(ctx, FZ_ERROR_FORMAT, "expected trailer dictionary");
 
+        // 解析字典, 返回填充好的字典对象
 		trailer = pdf_parse_dict(ctx, doc, doc->file, buf);
 
 		obj = pdf_dict_get(ctx, trailer, PDF_NAME(Size));
@@ -1103,15 +1158,26 @@ pdf_xref_size_from_old_trailer(fz_context *ctx, pdf_document *doc)
 		fz_rethrow(ctx);
 	}
 
+    // 找到trailer了, 流读写回到xref处
 	fz_seek(ctx, doc->file, ofs, SEEK_SET);
 
 	return size;
 }
 
+/**
+ * 获取start、len所在小节的对象集合,没有有新建小节、对象数组
+ * @param ctx
+ * @param doc
+ * @param start 开始对象编号
+ * @param len 小节 对象个数
+ * @return
+ */
 static pdf_xref_entry *
 pdf_xref_find_subsection(fz_context *ctx, pdf_document *doc, int start, int len)
 {
+    // 当前交叉引用表
 	pdf_xref *xref = &doc->xref_sections[doc->num_xref_sections-1];
+    // 小节链表
 	pdf_xref_subsec *sub, *extend = NULL;
 	int num_objects;
 	int solidify = 0;
@@ -1131,20 +1197,27 @@ pdf_xref_find_subsection(fz_context *ctx, pdf_document *doc, int start, int len)
 	 */
 
 	/* Sanity check */
+    // 遍历该交叉引用表中的小节
 	for (sub = xref->subsec; sub != NULL; sub = sub->next)
 	{
 		if (start >= sub->start && start <= sub->start + sub->len)
 		{
+            // 开始对象编号在范围内
+
 			/* 'start' is in (or immediately after) 'sub' */
+            // 结束对象编号也在访问内
 			if (start + len <= sub->start + sub->len)
 			{
 				/* And so is start+len-1 - just return this! Case 1. */
+                // 整个小节的对象编号范围完全在该小节内, 则小节已经存在了,返回存在的小节即可
 				return &sub->table[start-sub->start];
 			}
 			/* So we overlap with sub. */
+            // 结束对象编号 超过当前小节访问, 则扩容
 			if (extend == NULL)
 			{
 				/* Maybe we can extend sub? */
+                // 给当前小节扩容
 				extend = sub;
 			}
 			else
@@ -1156,6 +1229,7 @@ pdf_xref_find_subsection(fz_context *ctx, pdf_document *doc, int start, int len)
 		}
 		else if (start + len > sub->start && start + len < sub->start + sub->len)
 		{
+            // 结束对象编号在范围内
 			/* The end of the start+len range is in 'sub'. */
 			/* For now, we won't support extending sub backwards. Just take this as
 			 * needing to solidify. Case 3. */
@@ -1164,6 +1238,7 @@ pdf_xref_find_subsection(fz_context *ctx, pdf_document *doc, int start, int len)
 		}
 		else if (start < sub->start && start + len >= sub->start + sub->len)
 		{
+            // 包含该小节了
 			/* The end of the start+len range is beyond 'sub'. */
 			/* For now, we won't support extending sub backwards. Just take this as
 			 * needing to solidify. Another variant of case 3. */
@@ -1179,12 +1254,14 @@ pdf_xref_find_subsection(fz_context *ctx, pdf_document *doc, int start, int len)
 	if (solidify)
 	{
 		/* Case 3: Solidify the xref */
+        // 合并该交叉引用表 所有小节 到 一个小节
 		ensure_solid_xref(ctx, doc, num_objects, doc->num_xref_sections-1);
 		xref = &doc->xref_sections[doc->num_xref_sections-1];
 		sub = xref->subsec;
 	}
 	else if (extend)
 	{
+        // 小节扩容
 		/* Case 2: Extend the subsection */
 		int newlen = start + len - extend->start;
 		sub = extend;
@@ -1199,12 +1276,15 @@ pdf_xref_find_subsection(fz_context *ctx, pdf_document *doc, int start, int len)
 	else
 	{
 		/* Case 4 */
+        // 开辟新小节空间
 		sub = fz_malloc_struct(ctx, pdf_xref_subsec);
 		fz_try(ctx)
 		{
-			sub->table = fz_malloc_struct_array(ctx, len, pdf_xref_entry);
-			sub->start = start;
+            // 开辟小节中 对象数组 空间
+            sub->table = fz_malloc_struct_array(ctx, len, pdf_xref_entry);
+            sub->start = start;
 			sub->len = len;
+            // 插入链表头部
 			sub->next = xref->subsec;
 			xref->subsec = sub;
 		}
@@ -1231,7 +1311,12 @@ validate_object_number_range(fz_context *ctx, int first, int len, const char *wh
 	if (len > 0 && len - 1 > PDF_MAX_OBJECT_NUMBER - first)
 		fz_throw(ctx, FZ_ERROR_FORMAT, "last object number in %s out of range", what);
 }
-
+/**
+ * 解析交叉引用表, 得到所有对象
+ * @param ctx
+ * @param doc
+ * @return
+ */
 static pdf_obj *
 pdf_read_old_xref(fz_context *ctx, pdf_document *doc)
 {
@@ -1243,6 +1328,7 @@ pdf_read_old_xref(fz_context *ctx, pdf_document *doc)
 	char *s, *e;
 	pdf_lexbuf *buf = &doc->lexbuf.base;
 
+    // 获取文档所有对象个数 即trailer 的Size字段
 	xref_len = pdf_xref_size_from_old_trailer(ctx, doc);
 
 	fz_skip_space(ctx, doc->file);
@@ -1250,15 +1336,20 @@ pdf_read_old_xref(fz_context *ctx, pdf_document *doc)
 		fz_throw(ctx, FZ_ERROR_FORMAT, "cannot find xref marker");
 	fz_skip_space(ctx, doc->file);
 
+    // 读取交叉引用表所有小节-> 所有对象
 	while (1)
 	{
 		c = fz_peek_byte(ctx, file);
 		if (!isdigit(c))
 			break;
 
+        // 读取一行
 		fz_read_line(ctx, file, buf->scratch, buf->size);
 		s = buf->scratch;
+        // 28 5
+        // 对象开始编号
 		start = fz_atoi(fz_strsep(&s, " "));
+        // 该小节-对象个数
 		len = fz_atoi(fz_strsep(&s, " "));
 
 		/* broken pdfs where the section is not on a separate line */
@@ -1276,6 +1367,7 @@ pdf_read_old_xref(fz_context *ctx, pdf_document *doc)
 			fz_warn(ctx, "broken xref subsection, proceeding anyway.");
 		}
 
+        // 获取所在小节的对象集合,没有有新建小节、对象数组
 		table = pdf_xref_find_subsection(ctx, doc, start, len);
 
 		/* Xref entries SHOULD be 20 bytes long, but we see 19 byte
@@ -1290,11 +1382,13 @@ pdf_read_old_xref(fz_context *ctx, pdf_document *doc)
 				fz_throw(ctx, FZ_ERROR_FORMAT, "unexpected EOF in xref table");
 			n += carried;
 			buf->scratch[n] = '\0';
+            // 对象状态 0 为设置, f 为使用, n 在使用
 			if (!entry->type)
 			{
 				s = buf->scratch;
 				e = s + n;
 
+                // 对象编号
 				entry->num = start + i;
 
 				/* broken pdfs where line start with white space */
@@ -1304,6 +1398,7 @@ pdf_read_old_xref(fz_context *ctx, pdf_document *doc)
 				if (s == e || !isdigit(*s))
 					fz_throw(ctx, FZ_ERROR_FORMAT, "xref offset missing");
 				while (s < e && isdigit(*s))
+                    // 对象偏移量
 					entry->ofs = entry->ofs * 10 + *s++ - '0';
 
 				while (s < e && iswhite(*s))
@@ -1311,12 +1406,14 @@ pdf_read_old_xref(fz_context *ctx, pdf_document *doc)
 				if (s == e || !isdigit(*s))
 					fz_throw(ctx, FZ_ERROR_FORMAT, "xref generation number missing");
 				while (s < e && isdigit(*s))
+                    // 生成编号
 					entry->gen = entry->gen * 10 + *s++ - '0';
 
 				while (s < e && iswhite(*s))
 					s++;
 				if (s == e || (*s != 'f' && *s != 'n' && *s != 'o'))
 					fz_throw(ctx, FZ_ERROR_FORMAT, "unexpected xref type: 0x%x (%d %d R)", s == e ? 0 : *s, entry->num, entry->gen);
+                // 对象状态 f 为使用, n 在使用
 				entry->type = *s++;
 
 				/* If the last byte of our buffer isn't an EOL (or space), carry one byte forward */
@@ -1339,6 +1436,7 @@ pdf_read_old_xref(fz_context *ctx, pdf_document *doc)
 
 	doc->last_xref_was_old_style = 1;
 
+    // 解析trailer字典, 返回填充好的字典对象
 	return pdf_parse_dict(ctx, doc, file, buf);
 }
 
@@ -1494,7 +1592,16 @@ pdf_read_new_xref(fz_context *ctx, pdf_document *doc)
 
 	return trailer;
 }
-
+/**
+ * 读取交叉引用表
+ * 1.解析trailer字典, 返回填充好的字典对象
+ * 2.读取当前交叉引用表里的对象
+ *
+ * @param ctx
+ * @param doc
+ * @param ofs 表的偏移量
+ * @return
+ */
 static pdf_obj *
 pdf_read_xref(fz_context *ctx, pdf_document *doc, int64_t ofs)
 {
@@ -1503,11 +1610,15 @@ pdf_read_xref(fz_context *ctx, pdf_document *doc, int64_t ofs)
 
 	fz_seek(ctx, doc->file, ofs, SEEK_SET);
 
+    // 跳过空白字符
 	while (iswhite(fz_peek_byte(ctx, doc->file)))
 		fz_read_byte(ctx, doc->file);
 
 	c = fz_peek_byte(ctx, doc->file);
+    // 交叉引用表开头 xref
 	if (c == 'x')
+        // 1.读取当前交叉引用表里的对象
+        // 2.解析trailer字典, 返回填充好的字典对象
 		trailer = pdf_read_old_xref(ctx, doc);
 	else if (isdigit(c))
 		trailer = pdf_read_new_xref(ctx, doc);
@@ -1525,6 +1636,8 @@ read_xref_section(fz_context *ctx, pdf_document *doc, int64_t ofs)
 	int64_t xrefstmofs = 0;
 	int64_t prevofs = 0;
 
+    // 1.解析trailer字典, 返回填充好的字典对象
+    // 2.读取当前交叉引用表里的对象
 	trailer = pdf_read_xref(ctx, doc, ofs);
 	fz_try(ctx)
 	{
@@ -1546,6 +1659,7 @@ read_xref_section(fz_context *ctx, pdf_document *doc, int64_t ofs)
 			pdf_drop_obj(ctx, pdf_read_xref(ctx, doc, xrefstmofs));
 		}
 
+        // 上一个 交叉引用表 的位置
 		prevobj = pdf_dict_get(ctx, trailer, PDF_NAME(Prev));
 		if (pdf_is_int(ctx, prevobj))
 		{
@@ -1562,6 +1676,13 @@ read_xref_section(fz_context *ctx, pdf_document *doc, int64_t ofs)
 	return prevofs;
 }
 
+/**
+ * 解析交叉引用表, 得到所有对象
+ * @param ctx
+ * @param doc
+ * @param ofs startxref偏移值
+ * @param read_previous 是否将Prev上级交叉引用表
+ */
 static void
 pdf_read_xref_sections(fz_context *ctx, pdf_document *doc, int64_t ofs, int read_previous)
 {
@@ -1572,6 +1693,7 @@ pdf_read_xref_sections(fz_context *ctx, pdf_document *doc, int64_t ofs, int read
 
 	len = 0;
 	cap = 10;
+    // 开辟cap长度的数组
 	offsets = fz_malloc_array(ctx, cap, int64_t);
 
 	fz_var(populated);
@@ -1591,15 +1713,20 @@ pdf_read_xref_sections(fz_context *ctx, pdf_document *doc, int64_t ofs, int read
 				fz_warn(ctx, "ignoring xref section recursion at offset %d", (int)ofs);
 				break;
 			}
+            // 数组扩容
 			if (len == cap)
 			{
 				cap *= 2;
 				offsets = fz_realloc_array(ctx, offsets, cap, int64_t);
 			}
+            // 保存一个交叉引用表的位置
 			offsets[len++] = ofs;
 
+            // 交叉引用表结构初始化,在doc->xref_sections数组中新增一个交叉引用表元素
 			pdf_populate_next_xref_level(ctx, doc);
 			populated = 1;
+            // 读取当前交叉引用表的数据
+            // 获取trailer字典, 返回Prev字段上一个交叉引用表的位置
 			ofs = read_xref_section(ctx, doc, ofs);
 			if (!read_previous)
 				break;
@@ -1608,8 +1735,10 @@ pdf_read_xref_sections(fz_context *ctx, pdf_document *doc, int64_t ofs, int read
 		/* For pathological files, such as chinese-example.pdf, where the original
 		 * xref in the file is highly fragmented, we can safely solidify it here
 		 * with no ill effects. */
+        // 对应不规则的文件, 纠正一下数据
 		ensure_solid_xref(ctx, doc, 0, doc->num_xref_sections-1);
 
+        // 获取trailer Size字段, 所有对象个数
 		size = pdf_dict_get_int(ctx, pdf_trailer(ctx, doc), PDF_NAME(Size));
 		xref_len = pdf_xref_len(ctx, doc);
 		if (xref_len > size)
@@ -1694,17 +1823,23 @@ pdf_load_xref(fz_context *ctx, pdf_document *doc)
 	int xref_len;
 	pdf_xref_entry *entry;
 
+    // 读取startxref偏移值 保存至doc->startxref
 	pdf_read_start_xref(ctx, doc);
 
+    // 1.解析trailer字典
+    // 2.获取所有交叉引用表，读取交叉引用表 中的 交叉引用小节
 	pdf_read_xref_sections(ctx, doc, doc->startxref, 1);
 
 	if (pdf_xref_len(ctx, doc) == 0)
 		fz_throw(ctx, FZ_ERROR_FORMAT, "found xref was empty");
 
+    // 获取还在使用的对象，即遍历所有所有交叉引用表，将n类型条目存入xref_index数组
 	pdf_prime_xref_index(ctx, doc);
 
+    // 获取第一个对象
 	entry = pdf_get_xref_entry_no_null(ctx, doc, 0);
 	/* broken pdfs where first object is missing */
+    // 第一个对象一般是不用的
 	if (!entry->type)
 	{
 		entry->type = 'f';
@@ -1827,13 +1962,17 @@ pdf_init_document(fz_context *ctx, pdf_document *doc)
 		if (doc->file->progressive)
 		{
 			doc->file_reading_linearly = 1;
+            // seek 到文件末尾
 			fz_seek(ctx, doc->file, 0, SEEK_END);
+            // 文件大小
 			doc->file_length = fz_tell(ctx, doc->file);
 			if (doc->file_length < 0)
 				doc->file_length = 0;
+            // seek 到文件开头
 			fz_seek(ctx, doc->file, 0, SEEK_SET);
 		}
 
+        // 获取pdf文档支持的版本
 		pdf_load_version(ctx, doc);
 
 		if (doc->is_fdf)
@@ -1845,17 +1984,21 @@ pdf_init_document(fz_context *ctx, pdf_document *doc)
 
 		/* Try to load the linearized file if we are in progressive
 		 * mode. */
+        // progressive 模式(渐进式)，则加载线性化结构的文档
 		if (doc->file_reading_linearly)
 			pdf_load_linear(ctx, doc);
 		else
 			/* Even if we're not in progressive mode, check to see
 			 * if the file claims to be linearized. This is important
 			 * for checking signatures later on. */
+            // 检查文档是否为线性化结构，检查Linearized字段
 			pdf_check_linear(ctx, doc);
 
 		/* If we aren't in progressive mode (or the linear load failed
 		 * and has set us back to non-progressive mode), load normally.
 		 */
+        // 非progressive 模式(渐进式),则正常加载文档
+        // 加载交叉引用表
 		if (!doc->file_reading_linearly)
 			pdf_load_xref(ctx, doc);
 	}
@@ -1881,7 +2024,9 @@ pdf_init_document(fz_context *ctx, pdf_document *doc)
 			pdf_prime_xref_index(ctx, doc);
 		}
 
+        // 获取加密算法
 		encrypt = pdf_dict_get(ctx, pdf_trailer(ctx, doc), PDF_NAME(Encrypt));
+        // 获取文件id
 		id = pdf_dict_get(ctx, pdf_trailer(ctx, doc), PDF_NAME(ID));
 		if (pdf_is_dict(ctx, encrypt))
 			doc->crypt = pdf_new_crypt(ctx, encrypt, id);
@@ -2524,6 +2669,14 @@ pdf_load_unencrypted_object(fz_context *ctx, pdf_document *doc, int num)
 	return NULL;
 }
 
+/**
+ * 解析直接对象, 返回直接对象的字典 内容流未处理,只保存了内容流的位置偏移量
+ * 缓存对象信息(解析好的字典、流偏移量、对象编号、对象生成编号...  到交叉引用表中)
+ * @param ctx
+ * @param doc
+ * @param num
+ * @return 返回交叉引用表中的对象
+ */
 pdf_xref_entry *
 pdf_cache_object(fz_context *ctx, pdf_document *doc, int num)
 {
@@ -2539,10 +2692,12 @@ object_updated:
 	try_repair = 0;
 	rnum = num;
 
+    // 通过对象编号 返回交叉引用表中的对象
 	x = pdf_get_xref_entry(ctx, doc, num);
 	if (x == NULL)
 		fz_throw(ctx, FZ_ERROR_FORMAT, "cannot find object in xref (%d 0 R)", num);
 
+    // 字典有值,说明已经解析过了,有缓存,直接返回
 	if (x->obj != NULL)
 		return x;
 
@@ -2552,10 +2707,12 @@ object_updated:
 	}
 	else if (x->type == 'n')
 	{
+        // seek到直接对象处
 		fz_seek(ctx, doc->file, x->ofs, SEEK_SET);
 
 		fz_try(ctx)
 		{
+            // 解析直接对象, 返回直接对象的字典 内容流未处理,只保存了内容流的位置偏移量
 			x->obj = pdf_parse_ind_obj(ctx, doc, doc->file,
 					&rnum, &rgen, &x->stm_ofs, &try_repair);
 		}
@@ -2655,6 +2812,7 @@ perform_repair:
 		fz_throw(ctx, FZ_ERROR_FORMAT, "cannot find object in xref (%d 0 R)", num);
 	}
 
+    // 设置字典所属对象的对象编号
 	pdf_set_obj_parent(ctx, x->obj, num);
 	return x;
 }
@@ -2666,12 +2824,19 @@ pdf_load_object(fz_context *ctx, pdf_document *doc, int num)
 	return pdf_keep_obj(ctx, entry->obj);
 }
 
+/**
+ * 通过 间接对象 找到 直接对象
+ * @param ctx
+ * @param ref 间接对象
+ * @return 返回直接对象的字典 内容流未处理,只保存了内容流的位置偏移量
+ */
 pdf_obj *
 pdf_resolve_indirect(fz_context *ctx, pdf_obj *ref)
 {
 	if (pdf_is_indirect(ctx, ref))
 	{
 		pdf_document *doc = pdf_get_indirect_document(ctx, ref);
+        // 间接对象的对象编号
 		int num = pdf_to_num(ctx, ref);
 		pdf_xref_entry *entry;
 
@@ -2684,6 +2849,8 @@ pdf_resolve_indirect(fz_context *ctx, pdf_obj *ref)
 		}
 
 		fz_try(ctx)
+            // 解析直接对象, 返回直接对象的字典 内容流未处理,只保存了内容流的位置偏移量
+            // 字典缓存在交叉引用表中对象的pdf_xref_entry->obj字段
 			entry = pdf_cache_object(ctx, doc, num);
 		fz_catch(ctx)
 		{
@@ -2700,6 +2867,12 @@ pdf_resolve_indirect(fz_context *ctx, pdf_obj *ref)
 	return ref;
 }
 
+/**
+ * 通过 间接对象 找到 直接对象
+ * @param ctx
+ * @param ref
+ * @return
+ */
 pdf_obj *
 pdf_resolve_indirect_chain(fz_context *ctx, pdf_obj *ref)
 {
@@ -2713,6 +2886,7 @@ pdf_resolve_indirect_chain(fz_context *ctx, pdf_obj *ref)
 			return NULL;
 		}
 
+        // 找到直接对象
 		ref = pdf_resolve_indirect(ctx, ref);
 	}
 
@@ -3186,6 +3360,7 @@ void pdf_run_document_structure_imp(fz_context *ctx, fz_document *doc, fz_device
 static pdf_document *
 pdf_new_document(fz_context *ctx, fz_stream *file)
 {
+    // 分配内存
 	pdf_document *doc = fz_new_derived_document(ctx, pdf_document);
 
 #ifndef NDEBUG
@@ -3195,6 +3370,7 @@ pdf_new_document(fz_context *ctx, fz_stream *file)
 	}
 #endif
 
+    // 注册处理函数
 	doc->super.drop_document = pdf_drop_document_imp;
 	doc->super.get_output_intent = pdf_document_output_intent_imp;
 	doc->super.needs_password = pdf_needs_password_imp;
@@ -3204,6 +3380,7 @@ pdf_new_document(fz_context *ctx, fz_stream *file)
 	doc->super.resolve_link_dest = pdf_resolve_link_imp;
 	doc->super.format_link_uri = pdf_format_link_uri;
 	doc->super.count_pages = pdf_count_pages_imp;
+    // 加载页面
 	doc->super.load_page = pdf_load_page_imp;
 	doc->super.page_label = pdf_page_label_imp;
 	doc->super.lookup_metadata = pdf_lookup_metadata_imp;
@@ -3223,9 +3400,11 @@ pdf_new_document(fz_context *ctx, fz_stream *file)
 pdf_document *
 pdf_open_document_with_stream(fz_context *ctx, fz_stream *file)
 {
+    // 创建pdf文档对象
 	pdf_document *doc = pdf_new_document(ctx, file);
 	fz_try(ctx)
 	{
+        // 加载文档信息、交叉引用表
 		pdf_init_document(ctx, doc);
 	}
 	fz_catch(ctx)
@@ -3813,6 +3992,7 @@ open_document(fz_context *ctx, const fz_document_handler *handler, fz_stream *fi
 	return (fz_document *)pdf_open_document_with_stream(ctx, file);
 }
 
+// 初始化pdf处理函数
 fz_document_handler pdf_document_handler =
 {
 	NULL,

@@ -187,14 +187,19 @@ static int64_t fast_atoi(char *s)
 static int
 lex_number(fz_context *ctx, fz_stream *f, pdf_lexbuf *buf, int c)
 {
+    // 缓存区开始位置
 	char *s = buf->scratch;
+    // end 结束位置
 	char *e = buf->scratch + buf->size - 1; /* leave space for zero terminator */
 	char *isreal = (c == '.' ? s : NULL);
-	int neg = (c == '-');
+	// 负数
+    int neg = (c == '-');
 	int isbad = 0;
 
+    // 读取的字符放入缓存区
 	*s++ = c;
 
+    // 读取1字节
 	c = lex_byte(ctx, f);
 
 	/* skip extra '-' signs at start of number */
@@ -215,6 +220,7 @@ lex_number(fz_context *ctx, fz_stream *f, pdf_lexbuf *buf, int c)
 		case EOF:
 			goto end;
 		case '.':
+            // 小数
 			if (isreal)
 				isbad = 1;
 			isreal = s;
@@ -230,6 +236,7 @@ lex_number(fz_context *ctx, fz_stream *f, pdf_lexbuf *buf, int c)
 			*s++ = '\0';
 			break;
 		case RANGE_0_9:
+            // 拼接数字
 			*s++ = c;
 			break;
 		default:
@@ -500,6 +507,7 @@ pdf_token_from_keyword(char *key)
 	switch (*key)
 	{
 	case 'R':
+        // 引用 间接对象
 		if (!strcmp(key, "R")) return PDF_TOK_R;
 		break;
 	case 't':
@@ -574,18 +582,21 @@ pdf_lex(fz_context *ctx, fz_stream *f, pdf_lexbuf *buf)
 {
 	while (1)
 	{
+        // 获取1字节内容
 		int c = lex_byte(ctx, f);
 		switch (c)
 		{
 		case EOF:
 			return PDF_TOK_EOF;
 		case IS_WHITE:
+            // 空白字符
 			lex_white(ctx, f);
 			break;
 		case '%':
 			lex_comment(ctx, f);
 			break;
 		case '/':
+            // name类型处理, 保存字符串内容 至 pdf_lexbuf->scratch
 			lex_name(ctx, f, buf);
 			return PDF_TOK_NAME;
 		case '(':
@@ -607,18 +618,22 @@ pdf_lex(fz_context *ctx, fz_stream *f, pdf_lexbuf *buf)
 				fz_unread_byte(ctx, f);
 			return PDF_TOK_ERROR;
 		case '[':
+            // 数组开始
 			return PDF_TOK_OPEN_ARRAY;
 		case ']':
+            // 数组结尾
 			return PDF_TOK_CLOSE_ARRAY;
 		case '{':
 			return PDF_TOK_OPEN_BRACE;
 		case '}':
 			return PDF_TOK_CLOSE_BRACE;
 		case IS_NUMBER:
+            // 数字, 则返回数值
 			return lex_number(ctx, f, buf, c);
 		default: /* isregular: !isdelim && !iswhite && c != EOF */
 			fz_unread_byte(ctx, f);
 			lex_name(ctx, f, buf);
+            // 读取关键字
 			return pdf_token_from_keyword(buf->scratch);
 		}
 	}

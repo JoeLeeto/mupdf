@@ -29,7 +29,9 @@ struct pdf_annot
 {
 	int refs;
 
+    // 所属page  pdf_page结构
 	pdf_page *page;
+    // 注解 间接对象
 	pdf_obj *obj;
 
 	int is_hot;

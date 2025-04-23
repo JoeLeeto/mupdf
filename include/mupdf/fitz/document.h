@@ -1020,6 +1020,7 @@ struct fz_page
 	int chapter; /* chapter number */
 	int number; /* page number in chapter */
 	int incomplete; /* incomplete from progressive loading; don't cache! */
+    // 是否缓存在文档已打开链表fz_document->open中
 	int in_doc; /* page has been placed into the document */
 	fz_page_drop_page_fn *drop_page;
 	fz_page_bound_page_fn *bound_page;
@@ -1083,6 +1084,7 @@ struct fz_document
 	 * the document cannot be destroyed while a page exists.
 	 * Incomplete pages are NOT inserted into this list, but
 	 * do still hold a real document reference. */
+    // 链表, 保存已经打开为页面
 	fz_page *open;
 };
 

@@ -290,6 +290,12 @@ fz_colorspace *fz_base_colorspace(fz_context *ctx, fz_colorspace *cs)
 	return cs;
 }
 
+/**
+ * 色彩空间引用 +1
+ * @param ctx
+ * @param cs
+ * @return
+ */
 fz_colorspace *
 fz_keep_colorspace(fz_context *ctx, fz_colorspace *cs)
 {

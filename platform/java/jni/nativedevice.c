@@ -35,6 +35,7 @@ struct NativeDeviceInfo
 	 * no such locking, so these are NULL. */
 	NativeDeviceLockFn *lock; /* Function to lock */
 	NativeDeviceUnlockFn *unlock; /* Function to unlock */
+    // Java层的Bitmap对象
 	jobject object; /* The java object that needs to be locked. */
 
 	/* Conceptually, we support drawing onto a 'plane' of pixels.
@@ -44,6 +45,7 @@ struct NativeDeviceInfo
 	 * The samples pointer in pixmap is updated on every lock/unlock, to
 	 * cope with the object moving in memory.
 	 */
+    // 封装了Bitmap对象中的像素数据
 	fz_pixmap *pixmap;
 	int xOffset;
 	int yOffset;
@@ -67,6 +69,7 @@ static NativeDeviceInfo *lockNativeDevice(JNIEnv *env, jobject self, int *err)
 	}
 	info->object = (*env)->GetObjectField(env, self, fid_NativeDevice_nativeResource);
 
+    // 锁定 Bitmap 的像素数据，函数指针 指向 androidDrawDevice_lock
 	if (info->lock(env, info))
 	{
 		*err = 1;

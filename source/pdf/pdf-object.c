@@ -29,6 +29,9 @@
 #include <math.h>
 
 #define PDF_MAKE_NAME(STRING,NAME) STRING,
+/**
+ * PDF对象 常量值
+ */
 static const char *PDF_NAME_LIST[] = {
 	"", "", "", /* dummy slots for null, true, and false */
 #include "mupdf/pdf/name-table.h"
@@ -37,12 +40,15 @@ static const char *PDF_NAME_LIST[] = {
 
 typedef enum pdf_objkind_e
 {
+    // 整数
 	PDF_INT = 'i',
+    // 小数
 	PDF_REAL = 'f',
 	PDF_STRING = 's',
 	PDF_NAME = 'n',
 	PDF_ARRAY = 'a',
 	PDF_DICT = 'd',
+    // 间接对象
 	PDF_INDIRECT = 'r'
 } pdf_objkind;
 
@@ -61,9 +67,14 @@ enum
 	PDF_FLAGS_MEMO_BASE_BOOL = 16
 };
 
+/**
+ * PDF对象类型基类
+ * 下面有具体子类
+ */
 struct pdf_obj
 {
 	short refs;
+    // PDF数量类型, 如:字典、数组、...
 	unsigned char kind;
 	unsigned char flags;
 };
@@ -89,16 +100,27 @@ typedef struct
 typedef struct
 {
 	pdf_obj super;
+    // name字符串
+    // 为1,则相当于字符串指针,指向第一个字符即可
+    // 开辟内存时,会在该结构体后面开足字符串的内存, 相当于
+    // 如：fz_malloc(ctx, offsetof(pdf_obj_name, n) + strlen(str) + 1)
 	char n[1];
 } pdf_obj_name;
 
+/**
+ * 数组对象
+ */
 typedef struct
 {
 	pdf_obj super;
 	pdf_document *doc;
+    // 集合所属对象的对象编号
 	int parent_num;
-	int len;
+	// 长度
+    int len;
+    // 容量
 	int cap;
+    // 元素集合
 	pdf_obj **items;
 } pdf_obj_array;
 
@@ -106,17 +128,26 @@ typedef struct
 {
 	pdf_obj super;
 	pdf_document *doc;
+    // 集合所属对象的对象编号
 	int parent_num;
+    // 字典数组长度
 	int len;
+    // 字典数组容量
 	int cap;
+    // 字典内容
 	struct keyval *items;
 } pdf_obj_dict;
 
+/**
+ * 间接对象
+ */
 typedef struct
 {
 	pdf_obj super;
 	pdf_document *doc; /* Only needed for arrays, dicts and indirects */
-	int num;
+	// 对象编号
+    int num;
+    // 生成编号
 	int gen;
 } pdf_obj_ref;
 
@@ -219,6 +250,8 @@ pdf_new_name(fz_context *ctx, const char *str)
 {
 	pdf_obj_name *obj;
 	int l = 3; /* skip dummy slots */
+    // 获取PDF_NAME_LIST数组长度,目前为3
+    // 所以跳过
 	int r = nelem(PDF_NAME_LIST) - 1;
 	while (l <= r)
 	{
@@ -232,6 +265,7 @@ pdf_new_name(fz_context *ctx, const char *str)
 			return (pdf_obj*)(intptr_t)m;
 	}
 
+    // 开辟内存,字符串的空间也开足了
 	obj = Memento_label(fz_malloc(ctx, offsetof(pdf_obj_name, n) + strlen(str) + 1), "pdf_obj(name)");
 	obj->super.refs = 1;
 	obj->super.kind = PDF_NAME;
@@ -282,6 +316,7 @@ pdf_new_indirect(fz_context *ctx, pdf_document *doc, int num, int gen)
 #define OBJ_IS_INDIRECT(obj) \
 	(obj >= PDF_LIMIT && obj->kind == PDF_INDIRECT)
 
+    // 通过间接对象  找到 直接对象, 返回直接对象的字典 内容流未处理,只保存了内容流的位置偏移量
 #define RESOLVE(obj) \
 	if (OBJ_IS_INDIRECT(obj)) \
 		obj = pdf_resolve_indirect_chain(ctx, obj); \
@@ -309,6 +344,12 @@ int pdf_is_int(fz_context *ctx, pdf_obj *obj)
 	return OBJ_IS_INT(obj);
 }
 
+/**
+ * 小数
+ * @param ctx
+ * @param obj
+ * @return
+ */
 int pdf_is_real(fz_context *ctx, pdf_obj *obj)
 {
 	RESOLVE(obj);
@@ -341,6 +382,7 @@ int pdf_is_array(fz_context *ctx, pdf_obj *obj)
 
 int pdf_is_dict(fz_context *ctx, pdf_obj *obj)
 {
+    // 会解析间接对象,使obj指向直接对象的的字典
 	RESOLVE(obj);
 	return OBJ_IS_DICT(obj);
 }
@@ -418,6 +460,12 @@ float pdf_to_real_default(fz_context *ctx, pdf_obj *obj, float def)
 	return def;
 }
 
+/**
+ * 返回PDF Name类型对象 的字符串
+ * @param ctx
+ * @param obj
+ * @return
+ */
 const char *pdf_to_name(fz_context *ctx, pdf_obj *obj)
 {
 	RESOLVE(obj);
@@ -2147,7 +2195,13 @@ static int keyvalcmp(const void *ap, const void *bp)
 
 	return strcmp(an, bn);
 }
-
+/**
+ * 开启一个字典空间
+ * @param ctx
+ * @param doc
+ * @param initialcap
+ * @return
+ */
 pdf_obj *
 pdf_new_dict(fz_context *ctx, pdf_document *doc, int initialcap)
 {
@@ -2169,6 +2223,7 @@ pdf_new_dict(fz_context *ctx, pdf_document *doc, int initialcap)
 
 	fz_try(ctx)
 	{
+        // 开辟保存字典的数组
 		DICT(obj)->items = Memento_label(fz_malloc_array(ctx, DICT(obj)->cap, struct keyval), "dict_items");
 	}
 	fz_catch(ctx)
@@ -2371,6 +2426,8 @@ pdf_dict_gets(fz_context *ctx, pdf_obj *obj, const char *key)
 {
 	int i;
 
+    // 将间接对象 转为 直接对象,
+    // 返回直接对象的字典 内容流未处理,只保存了内容流的位置偏移量
 	RESOLVE(obj);
 	if (!OBJ_IS_DICT(obj))
 		return NULL;
@@ -2389,6 +2446,8 @@ pdf_dict_getp(fz_context *ctx, pdf_obj *obj, const char *keys)
 	char buf[256];
 	char *k, *e;
 
+    // 将间接对象 转为 直接对象,
+    // 返回直接对象的字典 内容流未处理,只保存了内容流的位置偏移量
 	RESOLVE(obj);
 	if (!OBJ_IS_DICT(obj))
 		return NULL;
@@ -2397,6 +2456,7 @@ pdf_dict_getp(fz_context *ctx, pdf_obj *obj, const char *keys)
 
 	strcpy(buf, keys);
 
+    // 如：Root/Pages/Count
 	e = buf;
 	while (*e && obj)
 	{
@@ -2437,7 +2497,8 @@ pdf_obj *
 pdf_dict_get(fz_context *ctx, pdf_obj *obj, pdf_obj *key)
 {
 	int i;
-
+    // 将间接对象 转为 直接对象,
+    // 返回直接对象的字典 内容流未处理,只保存了内容流的位置偏移量
 	RESOLVE(obj);
 	if (!OBJ_IS_DICT(obj))
 		return NULL;
@@ -2498,6 +2559,7 @@ pdf_dict_get_put(fz_context *ctx, pdf_obj *obj, pdf_obj *key, pdf_obj *val, pdf_
 
 	prepare_object_for_alteration(ctx, obj, val);
 
+    // 当前key已存在,替换值
 	if (i >= 0 && i < DICT(obj)->len)
 	{
 		if (DICT(obj)->items[i].v != val)
@@ -2512,6 +2574,7 @@ pdf_dict_get_put(fz_context *ctx, pdf_obj *obj, pdf_obj *key, pdf_obj *val, pdf_
 	}
 	else
 	{
+        // 字典扩容
 		if (DICT(obj)->len + 1 > DICT(obj)->cap)
 			pdf_dict_grow(ctx, obj);
 

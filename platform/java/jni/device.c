@@ -456,6 +456,9 @@ static fz_device *fz_new_java_device(fz_context *ctx, JNIEnv *env, jclass cls)
 		dev->env = env;
 		dev->self = jself;
 
+        // 注册平台相关的渲染函数,Android平台,最终会调用Java Device子类的相关函数
+        // 参考NativeDevice.java实现,最终还是很多方法在native层去实现
+
 		dev->super.drop_device = fz_java_device_drop;
 
 		dev->super.fill_path = fz_java_device_fill_path;

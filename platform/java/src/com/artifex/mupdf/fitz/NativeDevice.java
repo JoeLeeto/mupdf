@@ -28,7 +28,9 @@ public class NativeDevice extends Device
 		Context.init();
 	}
 
+	// 对于本地 NativeDeviceInfo 对象,封装的Java层的Bitmap对象的像素数据
 	private long nativeInfo;
+	// Java层的Bitmap对象
 	private Object nativeResource;
 
 	protected native void finalize();

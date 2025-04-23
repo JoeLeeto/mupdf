@@ -24,8 +24,12 @@ package com.artifex.mupdf.fitz;
 
 import java.util.Objects;
 
+/**
+ * 四边形
+ */
 public class Quad
 {
+	// 四边形的4个顶点坐标
 	public float ul_x, ul_y;
 	public float ur_x, ur_y;
 	public float ll_x, ll_y;

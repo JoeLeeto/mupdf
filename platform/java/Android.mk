@@ -22,6 +22,8 @@
 LOCAL_PATH := $(call my-dir)
 MUPDF_PATH := $(realpath $(LOCAL_PATH)/../..)
 
+LOCAL_SHORT_COMMANDS := true
+
 ifeq ($(TARGET_ARCH_ABI),arm64-v8a)
 HAVE_NEON := yes
 endif

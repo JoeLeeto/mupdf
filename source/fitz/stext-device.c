@@ -199,10 +199,13 @@ actualtext_bounds(fz_stext_device *dev)
 fz_stext_page *
 fz_new_stext_page(fz_context *ctx, fz_rect mediabox)
 {
+    // 开辟fz_pool
+    //  fz_pool_node 链表头
 	fz_pool *pool = fz_new_pool(ctx);
 	fz_stext_page *page = NULL;
 	fz_try(ctx)
 	{
+        // fz_stext_page
 		page = fz_pool_alloc(ctx, pool, sizeof(*page));
 		page->pool = pool;
 		page->mediabox = mediabox;
@@ -2057,6 +2060,7 @@ fz_new_stext_device(fz_context *ctx, fz_stext_page *page, const fz_stext_options
 	dev->super.fill_image = fz_stext_fill_image;
 	dev->super.fill_image_mask = fz_stext_fill_image_mask;
 
+    // 搜索选项
 	if (opts)
 	{
 		dev->flags = opts->flags;

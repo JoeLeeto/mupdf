@@ -109,6 +109,10 @@ typedef struct fz_font fz_font;
 	Fonts come in two variants:
 	Regular fonts are handled by FreeType.
 	Type 3 fonts have callbacks to the interpreter.
+
+ 字体有两种变体：
+常规字体由 FreeType 处理。
+Type 3 字体具有对解释器的回调。
 */
 
 /**
@@ -120,6 +124,15 @@ typedef struct fz_font fz_font;
 	Returns the FT_Face handle for the font, or NULL
 	if not a freetype handled font. (Cast to void *
 	to avoid nasty header exposure).
+
+ 检索 FT_Face 句柄
+对于字体。
+
+字体：要查询的字体
+
+返回字体的 FT_Face 句柄，或 NULL
+如果不是freetype处理字体。 （强制转换为无效 *
+以避免令人讨厌的标题暴露）。
 */
 void *fz_font_ft_face(fz_context *ctx, fz_font *font);
 
@@ -131,6 +144,14 @@ void *fz_font_ft_face(fz_context *ctx, fz_font *font);
 
 	Returns the t3_procs pointer. Will be NULL for a
 	non type-3 font.
+
+ 检索 Type3 过程
+对于字体。
+
+字体：要查询的字体
+
+返回 t3_procs 指针。 将为 NULL
+非 type-3 字体。
 */
 fz_buffer **fz_font_t3_procs(fz_context *ctx, fz_font *font);
 

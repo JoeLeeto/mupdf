@@ -969,6 +969,7 @@ fz_bound_path(fz_context *ctx, const fz_path *path, const fz_stroke_state *strok
 {
 	bound_path_arg arg;
 
+    // 转换矩阵
 	arg.ctm = ctm;
 	arg.rect = fz_empty_rect;
 	arg.trailing_move = 0;

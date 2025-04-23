@@ -22,6 +22,8 @@
 
 package com.artifex.mupdf.fitz;
 
+import android.util.Log;
+
 public class Document
 {
 	static {
@@ -95,6 +97,14 @@ public class Document
 
 	public native int countChapters();
 	public native int countPages(int chapter);
+
+	/**
+	 * 加载第chapter章 第number节
+	 * chapter一般为1, 即整个页面只有一个章节, number相当于加载所有页面的第number个页面
+	 * @param chapter
+	 * @param number
+	 * @return
+	 */
 	public native Page loadPage(int chapter, int number);
 
 	public int countPages() {
@@ -111,8 +121,11 @@ public class Document
 
 	public Page loadPage(int number) {
 		int start = 0;
+		// 获取章节数,一般为1, 即整个页面只有一个章节, number相当于加载所有页面的第number个页面
 		int nc = countChapters();
+		Log.e("xzc","countChapters = "+nc);
 		for (int i = 0; i < nc; ++i) {
+			// 每个章节的页码数
 			int np = countPages(i);
 			if (number < start + np)
 				return loadPage(i, number - start);
@@ -213,6 +226,10 @@ public class Document
 		return resolveLinkDestination(link.getURI());
 	}
 
+	/**
+	 * 加载大纲
+	 * @return
+	 */
 	public native Outline[] loadOutline();
 	public native OutlineIterator outlineIterator();
 	public native String getMetaData(String key);

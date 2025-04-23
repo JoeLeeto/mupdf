@@ -332,13 +332,16 @@ pdf_open_raw_filter(fz_context *ctx, fz_stream *file_stm, pdf_document *doc, pdf
 	}
 
 	hascrypt = pdf_stream_has_crypt(ctx, stmobj);
+    // 流内容长度
 	len = pdf_dict_get_int64(ctx, stmobj, PDF_NAME(Length));
 	if (len < 0)
 		len = 0;
+    // 开辟endstream_filter,并注册流读取函数
 	null_stm = fz_open_endstream_filter(ctx, file_stm, (uint64_t)len, offset);
 	if (doc->crypt && !hascrypt)
 	{
 		fz_try(ctx)
+            // 解密
 			crypt_stm = pdf_open_crypt(ctx, null_stm, doc->crypt, *orig_num, *orig_gen);
 		fz_always(ctx)
 			fz_drop_stream(ctx, null_stm);
@@ -353,6 +356,18 @@ pdf_open_raw_filter(fz_context *ctx, fz_stream *file_stm, pdf_document *doc, pdf
  * Construct a filter to decode a stream, constraining
  * to stream length and decrypting.
  */
+/**
+ * 构建解码器,返回待解码功能的流
+ * @param ctx
+ * @param doc
+ * @param file_stm
+ * @param stmobj
+ * @param num
+ * @param offset
+ * @param imparams
+ * @param might_be_image
+ * @return
+ */
 static fz_stream *
 pdf_open_filter(fz_context *ctx, pdf_document *doc, fz_stream *file_stm, pdf_obj *stmobj, int num, int64_t offset, fz_compression_params *imparams, int might_be_image)
 {
@@ -361,9 +376,11 @@ pdf_open_filter(fz_context *ctx, pdf_document *doc, fz_stream *file_stm, pdf_obj
 	int orig_num, orig_gen;
 	fz_stream *rstm, *fstm;
 
+    // 有加密,则解密
 	rstm = pdf_open_raw_filter(ctx, file_stm, doc, stmobj, num, &orig_num, &orig_gen, offset);
 	fz_try(ctx)
 	{
+        // 根据编码方式 创建解码器
 		if (pdf_is_name(ctx, filters))
 			fstm = build_filter(ctx, rstm, doc, filters, params, orig_num, orig_gen, imparams, might_be_image);
 		else if (pdf_array_len(ctx, filters) > 0)
@@ -449,15 +466,27 @@ pdf_open_raw_stream_number(fz_context *ctx, pdf_document *doc, int num)
 	return pdf_open_raw_filter(ctx, doc->file, doc, x->obj, num, &orig_num, &orig_gen, x->stm_ofs);
 }
 
+/**
+ * 构建解码器,返回待解码功能的流
+ * 有加密, 则先解密流内容
+ * @param ctx
+ * @param doc
+ * @param num
+ * @param params
+ * @param might_be_image
+ * @return
+ */
 static fz_stream *
 pdf_open_image_stream(fz_context *ctx, pdf_document *doc, int num, fz_compression_params *params, int might_be_image)
 {
 	pdf_xref_entry *x;
 
+    // 返回交叉引用表中的对象,
 	x = pdf_cache_object(ctx, doc, num);
 	if (x->stm_ofs == 0 && x->stm_buf == NULL)
 		fz_throw(ctx, FZ_ERROR_FORMAT, "object is not a stream");
 
+    // 构建解码器,返回待解码功能的流
 	return pdf_open_filter(ctx, doc, doc->file, x->obj, num, x->stm_ofs, params, might_be_image);
 }
 
@@ -709,6 +738,15 @@ pdf_open_object_array(fz_context *ctx, pdf_document *doc, pdf_obj *list)
 	return stm;
 }
 
+/**
+ * 打开内容流
+ * 构建解码器,返回待解码功能的流
+ * 有加密, 则先解密流内容
+ * @param ctx
+ * @param doc
+ * @param obj
+ * @return
+ */
 fz_stream *
 pdf_open_contents_stream(fz_context *ctx, pdf_document *doc, pdf_obj *obj)
 {
@@ -717,8 +755,11 @@ pdf_open_contents_stream(fz_context *ctx, pdf_document *doc, pdf_obj *obj)
 	if (pdf_is_array(ctx, obj))
 		return pdf_open_object_array(ctx, doc, obj);
 
+    // 对象编号
 	num = pdf_to_num(ctx, obj);
+    // 解析成直接对象, 返回直接对象的字典 内容流未处理,只保存了内容流的位置偏移量,偏移量部位0就是流
 	if (pdf_is_stream(ctx, obj))
+        // 打开流
 		return pdf_open_image_stream(ctx, doc, num, NULL, 0);
 
 	fz_warn(ctx, "content stream is not a stream (%d 0 R)", num);

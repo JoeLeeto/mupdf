@@ -188,6 +188,7 @@ pdf_nuke_annots(fz_context *ctx, pdf_page *page)
 
 static pdf_annot *find_and_unlink_annot_from_list(fz_context *ctx, pdf_annot **prev, pdf_obj *obj)
 {
+    // 对象编号
 	int num = pdf_to_num(ctx, obj);
 	pdf_annot *node;
 
@@ -229,13 +230,16 @@ pdf_sync_annots(fz_context *ctx, pdf_page *page)
 	page->widget_tailp = &page->widgets;
 
 	// Create new list of annots (reusing old annots when possible)
+    // 页面注解
 	annots = pdf_dict_get(ctx, page->obj, PDF_NAME(Annots));
 	n = pdf_array_len(ctx, annots);
+    // 页面注解是一个字典
 	for (i = 0; i < n; ++i)
 	{
 		pdf_obj *obj = pdf_array_get(ctx, annots, i);
 		if (pdf_is_dict(ctx, obj))
 		{
+            // 注解子类型
 			subtype = pdf_dict_get(ctx, obj, PDF_NAME(Subtype));
 			if (pdf_name_eq(ctx, subtype, PDF_NAME(Link)))
 				continue;
@@ -244,9 +248,11 @@ pdf_sync_annots(fz_context *ctx, pdf_page *page)
 
 			if (pdf_name_eq(ctx, subtype, PDF_NAME(Widget)))
 			{
+                // old_widgets 从widgets链表移除
 				annot = find_and_unlink_annot_from_list(ctx, &old_widgets, obj);
 				if (!annot)
 					annot = pdf_new_annot(ctx, page, obj);
+                // 尾插法 插入widget_tailp链表
 				*page->widget_tailp = annot;
 				page->widget_tailp = &annot->next;
 			}

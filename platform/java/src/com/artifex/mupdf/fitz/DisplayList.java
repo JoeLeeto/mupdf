@@ -28,6 +28,7 @@ public class DisplayList
 		Context.init();
 	}
 
+	// 指向本地 fz_display_list
 	private long pointer;
 
 	protected native void finalize();

@@ -645,9 +645,18 @@ static int is_known_bad_word(const char *word)
 #define B(a,b) (a | b << 8)
 #define C(a,b,c) (a | b << 8 | c << 16)
 
+/**
+ * 处理PDF关键字(如: 各种PDF指令,调用proc注册的指令处理函数)
+ * @param ctx
+ * @param proc
+ * @param csi
+ * @param stm
+ * @param word 关键字
+ */
 static void
 pdf_process_keyword(fz_context *ctx, pdf_processor *proc, pdf_csi *csi, fz_stream *stm, char *word)
 {
+    // 栈保存指令的操作数据
 	float *s = csi->stack;
 	char csname[40];
 	int key;
@@ -907,6 +916,7 @@ pdf_process_stream(fz_context *ctx, pdf_processor *proc, pdf_csi *csi, fz_stream
 					cookie->progress++;
 				}
 
+                // 读取pdf内容
 				tok = pdf_lex(ctx, stm, buf);
 
 				if (in_text_array)
@@ -928,6 +938,7 @@ pdf_process_stream(fz_context *ctx, pdf_processor *proc, pdf_csi *csi, fz_stream
 					case PDF_TOK_EOF:
 						break;
 					case PDF_TOK_KEYWORD:
+                        // 文本解析完, 得到完整关键字了
 						if (buf->scratch[0] == 'T' && (buf->scratch[1] == 'w' || buf->scratch[1] == 'c') && buf->scratch[2] == 0)
 						{
 							int n = pdf_array_len(ctx, csi->obj);
@@ -938,6 +949,7 @@ pdf_process_stream(fz_context *ctx, pdf_processor *proc, pdf_csi *csi, fz_stream
 								{
 									csi->stack[0] = pdf_to_real(ctx, o);
 									pdf_array_delete(ctx, csi->obj, n-1);
+                                    // 处理PDF关键字(如: 各种PDF指令,调用proc注册的指令处理函数)
 									pdf_process_keyword(ctx, proc, csi, stm, buf->scratch);
 								}
 							}
@@ -955,6 +967,7 @@ pdf_process_stream(fz_context *ctx, pdf_processor *proc, pdf_csi *csi, fz_stream
 					break;
 
 				case PDF_TOK_OPEN_ARRAY:
+                    // 数组开始, 接下来读取数组元素
 					if (csi->obj)
 					{
 						pdf_drop_obj(ctx, csi->obj);
@@ -981,6 +994,7 @@ pdf_process_stream(fz_context *ctx, pdf_processor *proc, pdf_csi *csi, fz_stream
 					break;
 
 				case PDF_TOK_NAME:
+                    // Name类型处理
 					if (csi->name[0])
 					{
 						pdf_drop_obj(ctx, csi->obj);
@@ -1109,6 +1123,7 @@ pdf_process_stream(fz_context *ctx, pdf_processor *proc, pdf_csi *csi, fz_stream
 
 void pdf_processor_push_resources(fz_context *ctx, pdf_processor *proc, pdf_obj *res)
 {
+    // 指向 pdf_run_push_resources 函数
 	proc->push_resources(ctx, proc, res);
 }
 
@@ -1117,10 +1132,22 @@ pdf_obj *pdf_processor_pop_resources(fz_context *ctx, pdf_processor *proc)
 	return proc->pop_resources(ctx, proc);
 }
 
+/**
+ *
+ * @param ctx
+ * @param proc 解析器, 内部有PDF指令对应的处理函数
+ * @param doc 文档对象
+ * @param rdb   PDF 页面Resources字段
+ * @param stmobj     PDF 页面Contents字段
+ *
+ * @param cookie
+ */
 void
 pdf_process_raw_contents(fz_context *ctx, pdf_processor *proc, pdf_document *doc, pdf_obj *rdb, pdf_obj *stmobj, fz_cookie *cookie)
 {
+    // 栈保存指令的操作数据
 	pdf_csi csi;
+    // 缓存
 	pdf_lexbuf buf;
 	fz_stream *stm = NULL;
 
@@ -1129,18 +1156,26 @@ pdf_process_raw_contents(fz_context *ctx, pdf_processor *proc, pdf_document *doc
 
 	fz_var(stm);
 
+    // 初始化pdf_lexbuf 结构, 配置缓存
 	pdf_lexbuf_init(ctx, &buf, PDF_LEXBUF_SMALL);
+    // 初始化 pdf_csi结构, csi 置0
 	pdf_init_csi(ctx, &csi, doc, rdb, &buf, cookie);
 
 	fz_try(ctx)
 	{
+        // 加锁
 		fz_defer_reap_start(ctx);
+        // 打开内容流
+        //   构建解码器,返回待解码功能的流
+        //   有加密, 则先解密流内容
 		stm = pdf_open_contents_stream(ctx, doc, stmobj);
+        // 处理页面Contents字段
 		pdf_process_stream(ctx, proc, &csi, stm);
 		pdf_process_end(ctx, proc, &csi);
 	}
 	fz_always(ctx)
 	{
+        // 释放锁
 		fz_defer_reap_end(ctx);
 		fz_drop_stream(ctx, stm);
 		pdf_clear_stack(ctx, &csi);
@@ -1152,15 +1187,26 @@ pdf_process_raw_contents(fz_context *ctx, pdf_processor *proc, pdf_document *doc
 		fz_rethrow(ctx);
 	}
 }
-
+/**
+ * 处理页面内容
+ * @param ctx
+ * @param proc
+ * @param doc
+ * @param rdb   PDF 页面Resources字段
+ * @param stmobj     PDF 页面Contents字段
+ * @param cookie
+ * @param out_res
+ */
 void
 pdf_process_contents(fz_context *ctx, pdf_processor *proc, pdf_document *doc, pdf_obj *rdb, pdf_obj *stmobj, fz_cookie *cookie, pdf_obj **out_res)
 {
+    // 开辟resources_stack内存, 并入栈 proc->rstack, rdb保存在resources_stack->resources字段
 	pdf_processor_push_resources(ctx, proc, rdb);
 	fz_try(ctx)
 		pdf_process_raw_contents(ctx, proc, doc, rdb, stmobj, cookie);
 	fz_always(ctx)
 	{
+        // 释放栈顶内存
 		pdf_obj *res = pdf_processor_pop_resources(ctx, proc);
 		if (out_res)
 			*out_res = res;

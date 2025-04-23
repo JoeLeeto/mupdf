@@ -120,10 +120,18 @@ typedef struct
 	unsigned char buffer[4096];
 } fz_file_stream;
 
+/**
+ * 获取指定文件的 下一个备用文件名
+ * @param ctx
+ * @param stm
+ * @param n
+ * @return
+ */
 static int next_file(fz_context *ctx, fz_stream *stm, size_t n)
 {
 	fz_file_stream *state = stm->state;
 
+    // 读取 4096 字节
 	/* n is only a hint, that we can safely ignore */
 	n = fread(state->buffer, 1, sizeof(state->buffer), state->file);
 	if (n < sizeof(state->buffer) && ferror(state->file))

@@ -629,6 +629,8 @@ static inline jobject to_Document_safe_own(fz_context *ctx, JNIEnv *env, fz_docu
 
 	if (!ctx || !doc) return NULL;
 
+    // 根据count_pages的实现函数,将fz_document 转为 pdf_document
+    // pdf文件能转换成功, 其他文件格式就转换不了
 	pdf = pdf_document_from_fz_document(ctx, doc);
 	if (pdf)
 		/* This relies on the fact that pdf == doc! */

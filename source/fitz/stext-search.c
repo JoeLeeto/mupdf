@@ -582,53 +582,94 @@ static const char *find_string(const char *s, const char *needle, const char **e
 struct search_data
 {
 	/* Number of hits so far.*/
+    // 四边形个数
+    // quads数组填充长度
 	int count_quads;
+    // 有几个搜索结果个数
 	int count_hits;
+    // quads数组容量
 	int max_quads;
+    // 标识 quads数组是否填充有数据, 及当前填充位置
 	int quad_fill;
 	fz_quad locals[32];
+    // 数组, 初始值会指向locals,会动态扩容
 	fz_quad *quads;
+    // 水平间距、垂直间距, 系数 与字符大小相乘得到间距
 	float hfuzz, vfuzz;
 	fz_search_callback_fn *cb;
+    // JNIEnv环境变量、、错误码
 	void *opaque;
 };
 
+/**
+ *
+ * @param ctx
+ * @param hits
+ * @param line 所在行
+ * @param ch 当前字符
+ * @param is_at_start
+ * @return
+ */
 static int hit_char(fz_context *ctx, struct search_data *hits, fz_stext_line *line, fz_stext_char *ch, int is_at_start)
 {
+    // 垂直间隙
 	float vfuzz = ch->size * hits->vfuzz;
+    // 水平间隙
 	float hfuzz = ch->size * hits->hfuzz;
 
 	/* Can we continue an existing quad? */
+    // 第2个字符开始
 	if (hits->quad_fill > 0 && !is_at_start)
 	{
+        // 前一个字符的quads
 		fz_quad *end = &hits->quads[hits->quad_fill-1];
+        // 判断有没换行
+        // 前后字符水平间隙(前字符下右 与 后字符下左)
+        // 前后字符垂直间隙(前字符下右 与 后字符下左)
+        // 前后字符水平间隙(前字符上右 与 后字符上左)
+        // 前后字符垂直间隙(前字符上右 与 后字符上左)
 		if (hdist(&line->dir, &end->lr, &ch->quad.ll) < hfuzz
 			&& vdist(&line->dir, &end->lr, &ch->quad.ll) < vfuzz
 			&& hdist(&line->dir, &end->ur, &ch->quad.ul) < hfuzz
 			&& vdist(&line->dir, &end->ur, &ch->quad.ul) < vfuzz)
 		{
 			/* Yes */
+            // 未换行,不用追加四边形, 给现有四边形扩边即可
+            // 一个搜索结果可能有多个四边形
+            //  1.字符串太长, 换行的话,一个搜索结果 有多个四边形
+            //  2.文字大小不一样
 			end->ur = ch->quad.ur;
 			end->lr = ch->quad.lr;
+            // 不用保存
 			return 0;
 		}
 	}
 
+    // 上一个查找结果处理完了, 新的查找结果了
 	if (is_at_start && hits->quad_fill > 0)
 	{
 		/* Send the quads we have queued. */
 		hits->count_hits++;
+        // 调用 回调函数 hit_callback, 将结果添加到 ArrayList中
 		if (hits->cb && hits->cb(ctx, hits->opaque, hits->quad_fill, hits->quads))
 			return 1;
+        // 从头开始填充
+        // 但count_quads没有重置,依旧累计所有搜索结果的所有四边形个数
 		hits->quad_fill = 0;
 	}
 
+    // 扩容
 	if (hits->quad_fill == hits->max_quads)
 	{
+        // 2倍扩容
+        // max_quads为quads数组长度
 		int newmax = hits->max_quads * 2;
+        // 初始值quads指向locals数组开头
 		if (hits->quads == hits->locals)
 		{
+            // 开启新数组
 			hits->quads = fz_malloc(ctx, sizeof(hits->quads[0]) * newmax);
+            // 将locals数组数据拷贝过去
 			memcpy(hits->quads, hits->locals, sizeof(hits->quads[0]) * nelem(hits->locals));
 		}
 		else
@@ -637,6 +678,7 @@ static int hit_char(fz_context *ctx, struct search_data *hits, fz_stext_line *li
 		}
 		hits->max_quads = newmax;
 	}
+    // 保存该字符的quad
 	hits->quads[hits->quad_fill++] = ch->quad;
 	hits->count_quads++;
 
@@ -661,32 +703,43 @@ fz_search_stext_page_cb(fz_context *ctx, fz_stext_page *page, const char *needle
 	hits.count_hits = 0;
 	hits.quad_fill = 0;
 	hits.max_quads = nelem(hits.locals);
+    // quads指向locals数组开头
 	hits.quads = hits.locals;
 	hits.hfuzz = 0.2f; /* merge kerns but not large gaps */
 	hits.vfuzz = 0.1f;
+    // 搜索回调 hit_callback
 	hits.cb = cb;
 	hits.opaque = opaque;
 
+    // 将该page文本内容保存在buffer中
 	buffer = fz_new_buffer_from_stext_page(ctx, page);
 	fz_try(ctx)
 	{
+        // 加上字符串 结束符 \0 返回字符串起点haystack
 		haystack = fz_string_from_buffer(ctx, buffer);
+        // 字符串查找,返回开始位置begin、结束位置end
 		begin = find_string(haystack, needle, &end);
 		if (!begin)
 			goto no_more_matches;
 
 		inside = 0;
+        // 查找 搜索到的字符串 在哪个文本块
+        // 遍历page文本块
 		for (block = page->first_block; block; block = block->next)
 		{
 			if (block->type != FZ_STEXT_BLOCK_TEXT)
 				continue;
+            // 遍历该文本块 所有行
 			for (line = block->u.t.first_line; line; line = line->next)
 			{
+                // 遍历该行 所有字符
+                // haystack 相应递增
 				for (ch = line->first_char; ch; ch = ch->next)
 				{
 try_new_match:
 					if (!inside)
 					{
+                        // 说明查找的字符串在 当前文本块
 						if (haystack >= begin)
 							inside = 1;
 					}
@@ -694,12 +747,14 @@ try_new_match:
 					{
 						if (haystack < end)
 						{
+                            // 添加搜索结果
 							if (hit_char(ctx, &hits, line, ch, haystack == begin))
 								goto no_more_matches;
 						}
 						else
 						{
 							inside = 0;
+                            // 基于当前haystack位置 再次查找字符串
 							begin = find_string(haystack, needle, &end);
 							if (!begin)
 								goto no_more_matches;
@@ -707,6 +762,8 @@ try_new_match:
 								goto try_new_match;
 						}
 					}
+                    // haystack 递增
+                    // 根据字符占几字节, 跳过该字符
 					haystack += fz_chartorune(&c, haystack);
 				}
 				assert(*haystack == '\n');

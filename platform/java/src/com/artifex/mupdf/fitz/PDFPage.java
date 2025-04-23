@@ -22,6 +22,9 @@
 
 package com.artifex.mupdf.fitz;
 
+/**
+ * PDF页面编辑
+ */
 public class PDFPage extends Page
 {
 	static {
@@ -31,6 +34,7 @@ public class PDFPage extends Page
 	private PDFPage(long p) { super(p); }
 
 	public native PDFObject getObject();
+	// 所有注释
 	public native PDFAnnotation[] getAnnotations();
 	public native PDFAnnotation createAnnotation(int type);
 	public native void deleteAnnotation(PDFAnnotation annot);
@@ -63,6 +67,7 @@ public class PDFPage extends Page
 
 	public native boolean update();
 
+	// 所有小部件
 	public native PDFWidget[] getWidgets();
 
 	public PDFWidget activateWidgetAt(float pageX, float pageY) {

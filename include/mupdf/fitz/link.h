@@ -57,6 +57,7 @@ typedef struct fz_link
 	int refs;
 	struct fz_link *next;
 	fz_rect rect;
+    // 链接地址
 	char *uri;
 	fz_link_set_rect_fn *set_rect_fn;
 	fz_link_set_uri_fn *set_uri_fn;

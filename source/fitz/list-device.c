@@ -144,9 +144,14 @@ enum {
 	INDIRECT_NODE_THRESHOLD = (1<<9)-1
 };
 
+/**
+ * 收集所有绘制命令
+ */
 struct fz_display_list
 {
+    // 链表的引用计数
 	fz_storable storable;
+    // 【【【数据组成格式是 标志位 + 标志位对应的数据, 如：rect标志位为1，则后面几个节点，就是fz_rect的4个坐标点 】】】
 	fz_display_node *list;
 	fz_rect mediabox;
 	size_t max;
@@ -155,8 +160,11 @@ struct fz_display_list
 
 typedef struct
 {
+    // 将PDF文档的绘制命令 转换成 工程命令 的相关函数
 	fz_device super;
 
+    // 将PDF文档的绘制命令 转换成 工程命令
+    // 转换后的命令集合 链表
 	fz_display_list *list;
 
 	fz_path *path;
@@ -199,17 +207,25 @@ static void pad_size_for_pointer(const fz_display_list *list, size_t *size)
 	} else
 		(*size) = ((list->len + (*size) + (FZ_POINTER_ALIGN_MOD>>2) - 1) & ~((FZ_POINTER_ALIGN_MOD>>2)-1)) - list->len;
 }
-
+/**
+ * 根据 intptr_t、FZ_POINTER_ALIGN_MOD对齐方式, 调整指针偏移量
+ * @param node
+ */
 static void align_node_for_pointer(fz_display_node **node)
 {
+    // int指针
+    // fz_display_node 字段都是int类型
 	intptr_t ptr;
 
+    // 小于4字节对齐, 不用调整
 	if (FZ_POINTER_ALIGN_MOD <= 4)
 		return;
 
 	ptr = (intptr_t)*node;
+    // 8字节对齐,偏移量可能是4的倍数(不可能小于4), 不足8,移动4字节
 	if (FZ_POINTER_ALIGN_MOD == 8)
 	{
+        //
 		if (ptr & 4)
 			(*node) = (fz_display_node *)(ptr+4);
 	}
@@ -1492,6 +1508,8 @@ fz_new_list_device(fz_context *ctx, fz_display_list *list)
 
 	dev = fz_new_derived_device(ctx, fz_list_device);
 
+    // 注册 相关操作, 将PDF文档的绘制命令 转换成 工程命令 的函数
+
 	dev->super.fill_path = fz_list_fill_path;
 	dev->super.stroke_path = fz_list_stroke_path;
 	dev->super.clip_path = fz_list_clip_path;
@@ -1532,6 +1550,7 @@ fz_new_list_device(fz_context *ctx, fz_display_list *list)
 
 	dev->super.drop_device = fz_list_drop_device;
 
+    // 链表引用计数 +1
 	dev->list = fz_keep_display_list(ctx, list);
 	dev->path = NULL;
 	dev->alpha = 1.0f;
@@ -1688,6 +1707,12 @@ fz_drop_display_list(fz_context *ctx, fz_display_list *list)
 	fz_defer_reap_end(ctx);
 }
 
+/**
+ * 返回显示列表中记录的页面的边界框。
+ * @param ctx
+ * @param list
+ * @return
+ */
 fz_rect
 fz_bound_display_list(fz_context *ctx, fz_display_list *list)
 {
@@ -1698,7 +1723,15 @@ int fz_display_list_is_empty(fz_context *ctx, const fz_display_list *list)
 {
 	return !list || list->len == 0;
 }
-
+/**
+ * 渲染一页内容
+ * @param ctx
+ * @param list
+ * @param dev
+ * @param top_ctm
+ * @param scissor
+ * @param cookie
+ */
 void
 fz_run_display_list(fz_context *ctx, fz_display_list *list, fz_device *dev, fz_matrix top_ctm, fz_rect scissor, fz_cookie *cookie)
 {
@@ -1715,6 +1748,7 @@ fz_run_display_list(fz_context *ctx, fz_display_list *list, fz_device *dev, fz_m
 	fz_matrix ctm = fz_identity;
 	fz_stroke_state *stroke = NULL;
 	float color[FZ_MAX_COLORS] = { 0 };
+    // 色彩空间 引用计数+1
 	fz_colorspace *colorspace = fz_keep_colorspace(ctx, fz_device_gray(ctx));
 	fz_color_params color_params;
 	fz_rect rect = { 0 };
@@ -1734,19 +1768,29 @@ fz_run_display_list(fz_context *ctx, fz_display_list *list, fz_device *dev, fz_m
 
 	node = list->list;
 	node_end = &list->list[list->len];
+
+    // 遍历指令链表
 	for (; node != node_end ; node = next_node)
 	{
 		int empty;
+        // 当前节点
 		fz_display_node n = *node;
+        // 当前节点占用字节数，即后面size个字节，都是该节点的数据
 		size_t size = n.size;
 
+        // 间接节点阈值, 即9个bit位 能表示的最大数
+        // 达到阈值了, 后一个节点才是真正的size值
 		if (size == INDIRECT_NODE_THRESHOLD)
 		{
+            // 拷贝size值, fz_display_node 占4字节
 			memcpy(&size, &node[1], sizeof(size_t));
+            // 跳过读取完的节点
 			node += SIZE_IN_NODES(sizeof(size_t));
+            // size本身参与计数,减去size占用的空间大小
 			size -= SIZE_IN_NODES(sizeof(size_t));
 		}
 
+        // 下一节点
 		next_node = node + size;
 
 		/* Check the cookie for aborting */
@@ -1758,17 +1802,24 @@ fz_run_display_list(fz_context *ctx, fz_display_list *list, fz_device *dev, fz_m
 			progress += (int)size;
 		}
 
+        // n即当前节点, 即标志位集合
+        // node++, 跳过标志位, 具体数据
 		node++;
+        // 【【【 当前节点，如果rect标志位为1，则后面几个节点，就是fz_rect的4个坐标点 】】】
 		if (n.rect)
 		{
+            // 读取fz_rect坐标点数据
 			rect = *(fz_rect *)node;
+            // 跳过读取完数据的节点
 			node += SIZE_IN_NODES(sizeof(fz_rect));
 		}
 		if (n.cs)
 		{
 			int i, en;
 
+            // 引用计数-1
 			fz_drop_colorspace(ctx, colorspace);
+            // 色彩空间
 			switch (n.cs)
 			{
 			default:
@@ -1839,6 +1890,7 @@ fz_run_display_list(fz_context *ctx, fz_display_list *list, fz_device *dev, fz_m
 				break;
 			}
 		}
+        // 转换矩阵
 		if (n.ctm != 0)
 		{
 			float *packed_ctm = (float *)node;
@@ -1861,13 +1913,17 @@ fz_run_display_list(fz_context *ctx, fz_display_list *list, fz_device *dev, fz_m
 				node += SIZE_IN_NODES(2*sizeof(float));
 			}
 		}
+        // 边框数据 fz_stroke_state
 		if (n.stroke)
 		{
+            // 调整指针偏移量, 至一个整的fz_display_node节点处
 			align_node_for_pointer(&node);
 			fz_drop_stroke_state(ctx, stroke);
+            // stroke指向链表中 边框数据部分
 			stroke = fz_keep_stroke_state(ctx, *(fz_stroke_state **)node);
 			node += SIZE_IN_NODES(sizeof(fz_stroke_state *));
 		}
+        //
 		if (n.path)
 		{
 			align_node_for_pointer(&node);
@@ -1886,9 +1942,11 @@ fz_run_display_list(fz_context *ctx, fz_display_list *list, fz_device *dev, fz_m
 				continue;
 		}
 
+        // 对rect 进行转换
 		trans_rect = fz_transform_rect(rect, top_ctm);
 
 		/* cull objects to draw using a quick visibility test */
+        // 根据可见性测试 筛选要绘制的对象
 
 		if (tiled ||
 			n.cmd == FZ_CMD_BEGIN_TILE || n.cmd == FZ_CMD_END_TILE ||
@@ -1903,6 +1961,8 @@ fz_run_display_list(fz_context *ctx, fz_display_list *list, fz_device *dev, fz_m
 		else if (n.cmd == FZ_CMD_FILL_PATH || n.cmd == FZ_CMD_STROKE_PATH)
 		{
 			/* Zero area paths are suitable for stroking. */
+            // 零面积path适合划动
+            // 判断交集后的矩阵是否有效
 			empty = !fz_is_valid_rect(fz_intersect_rect(trans_rect, scissor));
 		}
 		else if (n.cmd == FZ_CMD_FILL_TEXT || n.cmd == FZ_CMD_STROKE_TEXT ||
@@ -1922,6 +1982,7 @@ fz_run_display_list(fz_context *ctx, fz_display_list *list, fz_device *dev, fz_m
 		 * an 'empty' region. Whenever clipped is non zero, or we are in an empty
 		 * region, we therefore may need to increment clipped according to the
 		 * nesting. */
+        // 没有可绘制区域
 		if (clipped || empty)
 		{
 			switch (n.cmd)
@@ -1958,6 +2019,7 @@ fz_run_display_list(fz_context *ctx, fz_display_list *list, fz_device *dev, fz_m
 		}
 
 visible:
+        // 矩阵乘积
 		trans_ctm = fz_concat(ctm, top_ctm);
 
 		fz_try(ctx)

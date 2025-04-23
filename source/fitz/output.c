@@ -303,7 +303,13 @@ fz_new_output_with_file_ptr(fz_context *ctx, FILE *file)
 	if (!file)
 		return fz_new_output(ctx, 0, NULL, null_write, NULL, NULL);
 
+    // 设置文件流的缓冲区
+    // stream 是指向 FILE 对象的指针，该对象标识了一个打开的流。
+    // buffer 是用户分配的缓冲区，如果设置为 NULL，函数会自动分配一个指定大小的缓冲。
+    // mode 指定了文件缓冲的模式，可以是全缓冲（_IOFBF）、行缓冲（_IOLBF）或无缓冲（_IONBF）。
+    // size 是缓冲区的大小，以字节为单位。
 	setvbuf(file, NULL, _IONBF, 0); /* we do our own buffering */
+    // 创建输出流 即 fz_malloc_struct 对象
 	out = fz_new_output(ctx, 8192, file, file_write, NULL, file_drop);
 	out->seek = file_seek;
 	out->tell = file_tell;

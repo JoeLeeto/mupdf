@@ -40,6 +40,7 @@ pdf_count_pages(fz_context *ctx, pdf_document *doc)
 	if (doc->linear_page_count != 0)
 		pages = doc->linear_page_count;
 	else
+        // 获取trailer中Root对象 -> 中Pages字段 对象 ->的Count字段值
 		pages = pdf_to_int(ctx, pdf_dict_getp(ctx, pdf_trailer(ctx, doc), "Root/Pages/Count"));
 	if (pages < 0)
 		fz_throw(ctx, FZ_ERROR_FORMAT, "Invalid number of pages");
@@ -55,13 +56,17 @@ static int
 pdf_load_page_tree_imp(fz_context *ctx, pdf_document *doc, pdf_obj *node, int idx, pdf_cycle_list *cycle_up)
 {
 	pdf_cycle_list cycle;
+    // /Pages 2 0 R,
 	pdf_obj *type = pdf_dict_get(ctx, node, PDF_NAME(Type));
 	if (pdf_name_eq(ctx, type, PDF_NAME(Pages)))
 	{
+        // Kids
 		pdf_obj *kids = pdf_dict_get(ctx, node, PDF_NAME(Kids));
 		int i, n = pdf_array_len(ctx, kids);
 		if (pdf_cycle(ctx, &cycle, cycle_up, node))
 			fz_throw(ctx, FZ_ERROR_FORMAT, "cycle in page tree");
+        // 递归加载 Kids 里面的page ,间接对象
+        // 广搜
 		for (i = 0; i < n; ++i)
 			idx = pdf_load_page_tree_imp(ctx, doc, pdf_array_get(ctx, kids, i), idx, &cycle);
 	}
@@ -70,7 +75,9 @@ pdf_load_page_tree_imp(fz_context *ctx, pdf_document *doc, pdf_obj *node, int id
 		if (idx >= doc->map_page_count)
 			fz_throw(ctx, FZ_ERROR_FORMAT, "too many kids in page tree");
 		doc->rev_page_map[idx].page = idx;
+        // 对象编号
 		doc->rev_page_map[idx].object = pdf_to_num(ctx, node);
+        // 保存间接对象
 		doc->fwd_page_map[idx] = pdf_keep_obj(ctx, node);
 		++idx;
 	}
@@ -122,11 +129,16 @@ pdf_load_page_tree_internal(fz_context *ctx, pdf_document *doc)
 	{
 		int idx;
 
+        // 总page数
 		doc->map_page_count = pdf_count_pages(ctx, doc);
 		while (1)
 		{
+            // 开辟rev_page_map、fwd_page_map内存
 			doc->rev_page_map = Memento_label(fz_calloc(ctx, doc->map_page_count, sizeof(pdf_rev_page_map)), "pdf_rev_page_map");
 			doc->fwd_page_map = Memento_label(fz_calloc(ctx, doc->map_page_count, sizeof(pdf_obj *)), "pdf_fwd_page_map");
+            // 遍历所有page,填充doc->rev_page_map、doc->fwd_page_map,使用的是间接对象,并没有加载页面内容
+            // idx 从0开始递增, 标识各个page,并以idx为索引保存page的对象编号、间接引用
+            // /Pages 2 0 R,参数node是一个间接对象
 			idx = pdf_load_page_tree_imp(ctx, doc, pdf_dict_getp(ctx, pdf_trailer(ctx, doc), "Root/Pages"), 0, NULL);
 			if (idx < doc->map_page_count)
 			{
@@ -249,12 +261,22 @@ pdf_lookup_page_loc(fz_context *ctx, pdf_document *doc, int needle, pdf_obj **pa
 	return hit;
 }
 
+/**
+ * 查找页面
+ * @param ctx
+ * @param doc
+ * @param needle 要查找的第几页
+ * @return 返回的是间接对象 如：5 0 R
+ */
 pdf_obj *
 pdf_lookup_page_obj(fz_context *ctx, pdf_document *doc, int needle)
 {
 	if (doc->fwd_page_map == NULL && !doc->page_tree_broken)
 	{
 		fz_try(ctx)
+            // 开辟rev_page_map、fwd_page_map内存
+            // 遍历所有page,填充doc->rev_page_map、doc->fwd_page_map,使用的是间接对象,并没有加载页面内容
+            // idx 从0开始递增, 标识各个page,并以idx为索引保存page的对象编号、间接引用
 			pdf_load_page_tree_internal(ctx, doc);
 		fz_catch(ctx)
 		{
@@ -269,6 +291,8 @@ pdf_lookup_page_obj(fz_context *ctx, pdf_document *doc, int needle)
 	{
 		if (needle < 0 || needle >= doc->map_page_count)
 			fz_throw(ctx, FZ_ERROR_FORMAT, "cannot find page %d in page tree", needle+1);
+        // 返回间接对象
+        // 前面已经遍历所有page,填充了fwd_page_map
 		if (doc->fwd_page_map[needle] != NULL)
 			return doc->fwd_page_map[needle];
 	}
@@ -707,6 +731,14 @@ pdf_page_group(fz_context *ctx, pdf_page *page)
 	return pdf_dict_get(ctx, page->obj, PDF_NAME(Group));
 }
 
+/**
+ * 裁剪 至 cropbox指定的可视区域
+ * @param ctx
+ * @param pageobj
+ * @param outbox
+ * @param page_ctm
+ * @param box
+ */
 void
 pdf_page_obj_transform_box(fz_context *ctx, pdf_obj *pageobj, fz_rect *outbox, fz_matrix *page_ctm, fz_box_type box)
 {
@@ -752,6 +784,7 @@ pdf_page_obj_transform_box(fz_context *ctx, pdf_obj *pageobj, fz_rect *outbox, f
 	*outbox = usedbox;
 
 	/* Snap page rotation to 0, 90, 180 or 270 */
+    // 页面旋转
 	rotate = pdf_dict_get_inheritable_int(ctx, pageobj, PDF_NAME(Rotate));
 	if (rotate < 0)
 		rotate = 360 - ((-rotate) % 360);
@@ -1134,16 +1167,27 @@ pdf_new_page(fz_context *ctx, pdf_document *doc)
 
 	page->doc = doc; /* typecast alias for page->super.doc */
 
+    // 销毁页面 函数
 	page->super.drop_page = pdf_drop_page_imp;
+    // 加载链接 函数
 	page->super.load_links = pdf_load_links_imp;
+    // 页面尺寸
 	page->super.bound_page = pdf_bound_page_imp;
+    // 渲染 页面元素
 	page->super.run_page_contents = pdf_run_page_contents_imp;
+    // 渲染  注释元素
 	page->super.run_page_annots = pdf_run_page_annots_imp;
+    // 渲染  小部件
 	page->super.run_page_widgets = pdf_run_page_widgets_imp;
+    // 演示文稿
 	page->super.page_presentation = pdf_page_presentation_imp;
+    // 分色
 	page->super.separations = pdf_page_separations_imp;
+    // 套印
 	page->super.overprint = pdf_page_uses_overprint_imp;
+    // 创建链接
 	page->super.create_link = pdf_create_link_imp;
+    // 删除链接
 	page->super.delete_link = pdf_delete_link_imp;
 
 	page->obj = NULL;
@@ -1330,6 +1374,15 @@ pdf_page_has_transparency(fz_context *ctx, pdf_page *page)
 	return page->transparency;
 }
 
+/**
+ * 加载第chapter章 第number节
+ * chapter一般为1, 即整个页面只有一个章节, number相当于加载所有页面的第number个页面
+ * @param ctx
+ * @param doc_
+ * @param chapter
+ * @param number
+ * @return
+ */
 fz_page *
 pdf_load_page_imp(fz_context *ctx, fz_document *doc_, int chapter, int number)
 {
@@ -1354,21 +1407,29 @@ pdf_load_page_imp(fz_context *ctx, fz_document *doc_, int chapter, int number)
 			fz_throw(ctx, FZ_ERROR_TRYLATER, "page %d not available yet", number);
 	}
 	else
+        // 查找页面
+        // 返回的是间接对象, 并没有加载页面内容, 如：5 0 R
 		pageobj = pdf_lookup_page_obj(ctx, doc, number);
 
+    // 创建页面结构对象 pdf_page，并注册相关操作函数
 	page = pdf_new_page(ctx, doc);
+    // 保存page的间接引用, 增加引用计数
 	page->obj = pdf_keep_obj(ctx, pageobj);
 
 	/* Pre-load annotations and links */
 	fz_try(ctx)
 	{
+        // 从page 字典中查找是否有Annots
 		obj = pdf_dict_get(ctx, pageobj, PDF_NAME(Annots));
 		if (obj)
 		{
 			fz_rect page_cropbox;
 			fz_matrix page_ctm;
+            // 获取裁剪矩阵、转换矩阵(缩放、旋转)
 			pdf_page_transform(ctx, page, &page_cropbox, &page_ctm);
+            // 加载链接对象 】】】
 			page->links = pdf_load_link_annots(ctx, doc, page, obj, number, page_ctm);
+            // 加载标注 】】】
 			pdf_load_annots(ctx, page);
 		}
 	}
@@ -1386,13 +1447,17 @@ pdf_load_page_imp(fz_context *ctx, fz_document *doc_, int chapter, int number)
 	}
 
 	/* Scan for transparency and overprint */
+    // 扫描 页面透明 和 套印设置
 	fz_try(ctx)
 	{
+        // 获取页面的资源 Resources ,返回字典
 		pdf_obj *resources = pdf_page_resources(ctx, page);
+        // 透明组XObject:子类型Transparency
 		if (pdf_name_eq(ctx, pdf_dict_getp(ctx, pageobj, "Group/S"), PDF_NAME(Transparency)))
 			page->transparency = 1;
 		else if (pdf_resources_use_blending(ctx, resources, NULL))
 			page->transparency = 1;
+        // 指示图像是套印（true）还是镂空(false)在其他分色上的底层标记
 		if (pdf_resources_use_overprint(ctx, resources, NULL))
 			page->overprint = 1;
 		for (annot = page->annots; annot && !page->transparency; annot = annot->next)

@@ -51,6 +51,12 @@
 
 const fz_matrix fz_identity = { 1, 0, 0, 1, 0, 0 };
 
+/**
+ * 矩阵乘积
+ * @param one
+ * @param two
+ * @return
+ */
 fz_matrix
 fz_concat(fz_matrix one, fz_matrix two)
 {
@@ -440,9 +446,16 @@ fz_round_rect(fz_rect r)
 	return b;
 }
 
+/**
+ * 矩形交叉结果, 计算差集
+ * @param a
+ * @param b
+ * @return
+ */
 fz_rect
 fz_intersect_rect(fz_rect a, fz_rect b)
 {
+    // b矩阵非常大,包含了a, 则交集就是a
 	if (fz_is_infinite_rect(b)) return a;
 	if (fz_is_infinite_rect(a)) return b;
 	if (a.x0 < b.x0)

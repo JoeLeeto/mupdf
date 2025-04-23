@@ -39,8 +39,21 @@ public final class AndroidDrawDevice extends NativeDevice
 
 	private native long newNative(Bitmap bitmap, int xOrigin, int yOrigin, int patchX0, int patchY0, int patchX1, int patchY1, boolean clear);
 
+	/**
+	 *
+	 * @param bitmap
+	 * @param xOrigin 渲染起点
+	 * @param yOrigin
+	 * @param patchX0 Bitmap 范围
+	 * @param patchY0
+	 * @param patchX1
+	 * @param patchY1
+	 * @param clear
+	 */
 	public AndroidDrawDevice(Bitmap bitmap, int xOrigin, int yOrigin, int patchX0, int patchY0, int patchX1, int patchY1, boolean clear) {
 		super(0);
+		// 封装 Bitmap 像素数据
+		// 对应本地 fz_draw_device, 绘制相关函数, (直接操作、运算像素数据)
 		pointer = newNative(bitmap, xOrigin, yOrigin, patchX0, patchY0, patchX1, patchY1, clear);
 	}
 

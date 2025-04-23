@@ -439,6 +439,7 @@ struct fz_pixmap
 	fz_separations *seps;
 	int xres, yres;
 	fz_colorspace *colorspace;
+    // 指向 Bitmap 像素数据
 	unsigned char *samples;
 	fz_pixmap *underlying;
 };

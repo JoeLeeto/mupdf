@@ -26,6 +26,9 @@ import java.util.Date;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
 
+/**
+ * PDF对象编辑
+ */
 public class PDFObject implements Iterable<PDFObject>
 {
 	static {

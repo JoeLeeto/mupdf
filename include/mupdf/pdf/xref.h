@@ -64,29 +64,45 @@ pdf_obj *pdf_add_new_array(fz_context *ctx, pdf_document *doc, int initial);
 
 typedef struct
 {
+    // 对象状态 0 为设置, f 为使用, n 在使用, o 对象流
 	char type;		/* 0=unset (f)ree i(n)use (o)bjstm */
 	unsigned char marked;	/* marked to keep alive with pdf_mark_xref */
+    // 生成编号
 	unsigned short gen;	/* generation / objstm index */
+    // 交叉引用表中对象的对象编号
 	int num;		/* original object number (for decryption after renumbering) */
+    // 对象偏移量
 	int64_t ofs;		/* file offset / objstm object number */
+    // 内容流读取的偏移量
 	int64_t stm_ofs;	/* on-disk stream */
+    // 内容流数据
 	fz_buffer *stm_buf;	/* in-memory stream (for updated objects) */
-	pdf_obj *obj;		/* stored/cached object */
+	// 保存直接对象的字典
+    pdf_obj *obj;		/* stored/cached object */
 } pdf_xref_entry;
 
 typedef struct pdf_xref_subsec
 {
 	struct pdf_xref_subsec *next;
-	int len;
+	// 该交叉引用小节的对象个数？No
+    // 数组长度
+    int len;
+    // 该交叉引用小节开始编号
 	int start;
+    // 该交叉引用小节中对象集合
 	pdf_xref_entry *table;
 } pdf_xref_subsec;
 
 struct pdf_xref
 {
+    // 该交叉引用表的对象个数? 最大的对象编号?
+    // 如果该交叉引用表内所有对象编号是从0开始 连续递增的,则有以上意义
 	int num_objects;
+    // 该交叉引用中小节(对象编号不连续,分成了多个小节)集合 链表
 	pdf_xref_subsec *subsec;
+    // 当前交叉引用表对应的 trailer 字典内容
 	pdf_obj *trailer;
+    // 上一个trailer, PDF修改后有多个trailer
 	pdf_obj *pre_repair_trailer;
 	pdf_unsaved_sig *unsaved_sigs;
 	pdf_unsaved_sig **unsaved_sigs_end;

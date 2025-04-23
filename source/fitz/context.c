@@ -200,6 +200,7 @@ static void
 fz_init_error_context(fz_context *ctx)
 {
 #define ALIGN(addr, align)  ((((intptr_t)(addr)) + (align-1)) & ~(align-1))
+    // 栈缓存，32字节对齐
 	ctx->error.stack_base = (fz_error_stack_slot *)ALIGN(ctx->error.stack, FZ_JMPBUF_ALIGN);
 	ctx->error.top = ctx->error.stack_base;
 	ctx->error.errcode = FZ_ERROR_NONE;
@@ -220,12 +221,15 @@ fz_new_context_imp(const fz_alloc_context *alloc, const fz_locks_context *locks,
 		return NULL;
 	}
 
+    // 封装的跨平台的内存分配、释放函数
 	if (!alloc)
 		alloc = &fz_alloc_default;
 
+    // 封装的跨平台的加锁、解锁函数
 	if (!locks)
 		locks = &fz_locks_default;
 
+    // 分配上下文内存
 	ctx = Memento_label(alloc->malloc(alloc->user, sizeof(fz_context)), "fz_context");
 	if (!ctx)
 	{
@@ -235,9 +239,12 @@ fz_new_context_imp(const fz_alloc_context *alloc, const fz_locks_context *locks,
 	memset(ctx, 0, sizeof *ctx);
 
 	ctx->user = NULL;
+    // 跨平台内存分配、释放 函数
 	ctx->alloc = *alloc;
+    // 跨平台加锁、解锁函数
 	ctx->locks = *locks;
 
+    // 跨平台日志打印函数
 	ctx->error.print = fz_default_error_callback;
 	ctx->warn.print = fz_default_warning_callback;
 

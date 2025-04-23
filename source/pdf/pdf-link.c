@@ -642,6 +642,7 @@ pdf_load_link(fz_context *ctx, pdf_document *doc, pdf_page *page, pdf_obj *dict,
 	bbox = pdf_to_rect(ctx, obj);
 	bbox = fz_transform_rect(bbox, page_ctm);
 
+    // 链接地址
 	obj = pdf_dict_get(ctx, dict, PDF_NAME(Dest));
 	if (obj)
 		uri = pdf_parse_link_dest(ctx, doc, obj);

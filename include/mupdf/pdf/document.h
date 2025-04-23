@@ -44,13 +44,19 @@ enum
 	PDF_LEXBUF_LARGE = 65536
 };
 
+/**
+ * 临时缓存
+ */
 typedef struct
 {
 	size_t size;
 	size_t base_size;
 	size_t len;
+    // 用于保存整数
 	int64_t i;
+    // 保存小数
 	float f;
+    // 用于保存字符串
 	char *scratch;
 	char buffer[PDF_LEXBUF_SMALL];
 } pdf_lexbuf;
@@ -418,19 +424,26 @@ typedef struct
 
 struct pdf_document
 {
+    // pdf文档相关操作函数
 	fz_document super;
 
+    // 文件IO流对象
 	fz_stream *file;
 
 	int version;
 	int is_fdf;
+    // 文档startxref指定的偏移值
 	int64_t startxref;
+    // 文件大小
 	int64_t file_size;
+    // 文档被加密时,有值
 	pdf_crypt *crypt;
 	pdf_ocg_descriptor *ocg;
 	fz_colorspace *oi;
 
+    // pdf文档中所有交叉引用表中 最大的对象编号、总的对象数
 	int max_xref_len;
+    // 交叉引用表个数
 	int num_xref_sections;
 	int saved_num_xref_sections;
 	int num_incremental_sections;
@@ -441,13 +454,16 @@ struct pdf_document
 	pdf_xref *local_xref;
 	int local_xref_nesting;
 
+    // 所有交叉引用表集合 数组
 	pdf_xref *xref_sections;
 	pdf_xref *saved_xref_sections;
+    // 指示该对象编号i 的对象在哪个交叉引用表, 提升查找速度
 	int *xref_index;
 	int save_in_progress;
 	int last_xref_was_old_style;
 	int has_linearization_object;
 
+    // 总page数
 	int map_page_count;
 	pdf_rev_page_map *rev_page_map;
 	pdf_obj **fwd_page_map;
@@ -496,6 +512,7 @@ struct pdf_document
 
 	int resources_localised;
 
+    // 从fz_stream file读取出来,临时缓存
 	pdf_lexbuf_large lexbuf;
 
 	pdf_js *js;

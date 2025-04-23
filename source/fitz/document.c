@@ -78,13 +78,16 @@ fz_new_output_to_tempfile(fz_context *ctx, char **namep)
 #else
 	{
 		FILE *file;
+        // 创建一个唯一的临时文件，并返回该文件的文件描述符
 		int fd = mkstemp(namebuf);
 
 		if (fd == -1)
 			fz_throw(ctx, FZ_ERROR_SYSTEM, "Cannot mkstemp: %s", strerror(errno));
+        // 打开文件
 		file = fdopen(fd, "w");
 		if (file == NULL)
 			fz_throw(ctx, FZ_ERROR_SYSTEM, "Failed to open temporary file");
+        // 创建输出流 即 fz_malloc_struct 对象
 		out = fz_new_output_with_file_ptr(ctx, file);
 	}
 #endif
@@ -92,6 +95,7 @@ fz_new_output_to_tempfile(fz_context *ctx, char **namep)
 	if (namep)
 	{
 		fz_try(ctx)
+            // 拷贝 文件名
 			*namep = fz_strdup(ctx, namebuf);
 		fz_catch(ctx)
 		{
@@ -108,10 +112,12 @@ static char *
 fz_new_tmpfile_from_stream(fz_context *ctx, fz_stream *stm)
 {
 	char *name;
+    // 创建临时文件，返回输出流
 	fz_output *out = fz_new_output_to_tempfile(ctx, &name);
 
 	fz_try(ctx)
 	{
+        // 往临时文件写数据
 		fz_write_stream(ctx, out, stm);
 		fz_close_output(ctx, out);
 	}
@@ -129,6 +135,7 @@ fz_new_tmpfile_from_stream(fz_context *ctx, fz_stream *stm)
 static fz_stream *
 fz_file_backed_stream(fz_context *ctx, fz_stream *stream)
 {
+    // 获取备份文件名
 	const char *oname = fz_stream_filename(ctx, stream);
 	char *name;
 
@@ -136,9 +143,11 @@ fz_file_backed_stream(fz_context *ctx, fz_stream *stream)
 	if (oname)
 		return stream;
 
+    // 创建临时文件，并往临时文件内写备份数据，返回临时文件名
 	/* Otherwise we need to make it one. */
 	name = fz_new_tmpfile_from_stream(ctx, stream);
 	fz_try(ctx)
+        // 再次打开临时文件，获取输入流
 		stream = fz_open_file_autodelete(ctx, name);
 	fz_always(ctx)
 		fz_free(ctx, name);
@@ -152,6 +161,7 @@ struct fz_document_handler_context
 {
 	int refs;
 	int count;
+    // 保存注册的文件格式处理函数，最多32中格式
 	const fz_document_handler *handler[FZ_DOCUMENT_HANDLER_MAX];
 };
 
@@ -255,12 +265,14 @@ do_recognize_document_stream_and_dir_content(fz_context *ctx, fz_stream **stream
 	if (stream)
 	{
 		int wants_file = 0;
+        // 遍历处理函数，收集它能处理的文件格式
 		for (i = 0; i < dc->count; i++)
 			wants_file |= dc->handler[i]->wants_file;
 
 		/* Convert the stream into a file_backed stream. */
 		if (wants_file)
 		{
+            // 备份文件，并使用备份文件，返回备份文件输入流
 			fz_stream *stream2 = fz_file_backed_stream(ctx, stream);
 			if (stream2 != stream)
 			{
@@ -284,10 +296,12 @@ do_recognize_document_stream_and_dir_content(fz_context *ctx, fz_stream **stream
 
 				if (dc->handler[i]->recognize_content)
 				{
+                    // 文件seek
 					if (stream)
 						fz_seek(ctx, stream, 0, SEEK_SET);
 					fz_try(ctx)
 					{
+                        // 计算匹配分，文件格式 与 处理函数之间的
 						score = dc->handler[i]->recognize_content(ctx, dc->handler[i], stream, dir, &state, &free_state);
 					}
 					fz_catch(ctx)
@@ -321,9 +335,12 @@ do_recognize_document_stream_and_dir_content(fz_context *ctx, fz_stream **stream
 				int score = 0;
 				const char **entry;
 
+                // 指定了 recognize 函数
 				if (dc->handler[i]->recognize)
+                    // 计算匹配分
 					score = dc->handler[i]->recognize(ctx, dc->handler[i], magic);
 
+                // 调整匹配分
 				for (entry = &dc->handler[i]->mimetypes[0]; *entry; entry++)
 					if (!fz_strcasecmp(magic, *entry) && score < 100)
 					{
@@ -341,6 +358,7 @@ do_recognize_document_stream_and_dir_content(fz_context *ctx, fz_stream **stream
 						}
 				}
 
+                // best_i 记录mimeType 最优的处理函数的索引
 				if (best_score < score)
 				{
 					best_score = score;
@@ -376,7 +394,7 @@ do_recognize_document_stream_and_dir_content(fz_context *ctx, fz_stream **stream
 	}
 	else if (best_free_state)
 		best_free_state(ctx, best_state);
-
+    // 返回最优处理函数
 	return dc->handler[best_i];
 }
 
@@ -451,12 +469,16 @@ fz_open_accelerated_document_with_stream_and_dir(fz_context *ctx, const char *ma
 	if (magic == NULL)
 		fz_throw(ctx, FZ_ERROR_ARGUMENT, "missing file type");
 
+    // 查找文件格式 最优处理函数, pdf文件则为pdf_document_handler对象,打开函数指向 open_document
+    // 若它找到了一个处理程序，那么它可能会包装流。如果是这样，我们将重新使用包装好的
+    // open调用（因此避免了我们必须将流“回档”两次），但我们必须释放它
 	/* If this finds a handler, then this might wrap stream. If it does, we reuse the wrapped one in
 	 * the open call (hence avoiding us having to 'file-back' a stream twice), but we must free it. */
 	handler = do_recognize_document_stream_and_dir_content(ctx, &wrapped_stream, dir, magic, &state, &free_state);
 	if (!handler)
 		fz_throw(ctx, FZ_ERROR_UNSUPPORTED, "cannot find document handler for file type: '%s'", magic);
 	fz_try(ctx)
+        // 打开文件
 		ret = handler->open(ctx, handler, wrapped_stream, accel, dir, state);
 	fz_always(ctx)
 	{
@@ -533,6 +555,7 @@ fz_open_accelerated_document(fz_context *ctx, const char *filename, const char *
 		return doc;
 	}
 
+    // 根据文件格式 查找文件的处理函数
 	handler = do_recognize_document_content(ctx, filename, &state, &free_state);
 	if (!handler)
 		fz_throw(ctx, FZ_ERROR_UNSUPPORTED, "cannot find document handler for file: %s", filename);
@@ -918,7 +941,15 @@ fz_reap_dead_pages(fz_context *ctx, fz_document *doc)
 		}
 	}
 }
-
+/**
+ * 加载第chapter章 第number节
+ * chapter一般为1, 即整个页面只有一个章节, number相当于加载所有页面的第number个页面
+ * @param ctx
+ * @param doc
+ * @param chapter
+ * @param number
+ * @return
+ */
 fz_page *
 fz_load_chapter_page(fz_context *ctx, fz_document *doc, int chapter, int number)
 {
@@ -934,10 +965,13 @@ fz_load_chapter_page(fz_context *ctx, fz_document *doc, int chapter, int number)
 
 	/* Protect modifications to the page list to cope with
 	 * destruction of pages on other threads. */
+    // 遍历所有已加载的页面链表
 	for (page = doc->open; page; page = page->next)
 	{
+        // 指定页面已经加载
 		if (page->chapter == chapter && page->number == number)
 		{
+            // 增加引用计数，返回已加载页面
 			fz_keep_page(ctx, page);
 			return page;
 		}
@@ -945,11 +979,15 @@ fz_load_chapter_page(fz_context *ctx, fz_document *doc, int chapter, int number)
 
 	if (doc->load_page)
 	{
+        //加载页面资源 pdf_load_page_imp
+        // pdf文件 返回pdf_page结构
+        // 返回的是间接对象, 并没有加载页面内容(会加载注解、小部件、链接...), 如：5 0 R
 		page = doc->load_page(ctx, doc, chapter, number);
 		page->chapter = chapter;
 		page->number = number;
 
 		/* Insert new page at the head of the list of open pages. */
+        // 链表头部插入加载的页面
 		if (!page->incomplete)
 		{
 			if ((page->next = doc->open) != NULL)
@@ -1009,6 +1047,7 @@ fz_run_document_structure(fz_context *ctx, fz_document *doc, fz_device *dev, fz_
 void
 fz_run_page_contents(fz_context *ctx, fz_page *page, fz_device *dev, fz_matrix transform, fz_cookie *cookie)
 {
+    // 指向函数 pdf_run_page_contents_imp
 	if (page && page->run_page_contents)
 	{
 		fz_try(ctx)
@@ -1060,11 +1099,22 @@ fz_run_page_widgets(fz_context *ctx, fz_page *page, fz_device *dev, fz_matrix tr
 	}
 }
 
+/**
+ * 渲染页面
+ * @param ctx
+ * @param page 页面对象
+ * @param dev 渲染设备对象
+ * @param transform 转换矩阵
+ * @param cookie 与调用方的通信机制
+ */
 void
 fz_run_page(fz_context *ctx, fz_page *page, fz_device *dev, fz_matrix transform, fz_cookie *cookie)
 {
+    // 渲染页面资源
 	fz_run_page_contents(ctx, page, dev, transform, cookie);
+    // 渲染标注资源
 	fz_run_page_annots(ctx, page, dev, transform, cookie);
+    // 渲染小部件
 	fz_run_page_widgets(ctx, page, dev, transform, cookie);
 }
 

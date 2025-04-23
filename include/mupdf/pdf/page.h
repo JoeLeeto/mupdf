@@ -303,13 +303,19 @@ struct pdf_page
 {
 	fz_page super;
 	pdf_document *doc; /* type alias for super.doc */
+    // page的间接引用
 	pdf_obj *obj;
 
+    // 页面透明
 	int transparency;
+    // 套印设置
 	int overprint;
 
+    // 页面的链接
 	fz_link *links;
+    // 页面的标注  存的间接对象
 	pdf_annot *annots, **annot_tailp;
+    // 页面的小部件  存的间接对象
 	pdf_annot *widgets, **widget_tailp;
 };
 

@@ -250,19 +250,26 @@ FUN(Page_search)(JNIEnv *env, jobject self, jstring jneedle)
 	fz_context *ctx = get_context(env);
 	fz_page *page = from_Page(env, self);
 	const char *needle = NULL;
+    // JNIEnv环境变量、保存多个搜索结果的ArrayList、错误码
 	search_state state = { env, NULL, 0 };
 	jobject jsample = NULL;
 
 	if (!ctx || !page) return NULL;
 	if (!jneedle) jni_throw_arg(env, "needle must not be null");
 
+    // 搜索关键字
 	needle = (*env)->GetStringUTFChars(env, jneedle, NULL);
 	if (!needle) return NULL;
 
+    // 创建Java对象  ArrayList
 	state.hits = (*env)->NewObject(env, cls_ArrayList, mid_ArrayList_init);
 	if (!state.hits || (*env)->ExceptionCheck(env)) return NULL;
 
+#include <android/log.h>
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "Page_search, number = %d", page->number);
+
 	fz_try(ctx)
+        // 搜索
 		fz_search_page_cb(ctx, page, needle, hit_callback, &state);
 	fz_always(ctx)
 	{
@@ -274,7 +281,9 @@ FUN(Page_search)(JNIEnv *env, jobject self, jstring jneedle)
 	if (state.error)
 		return NULL;
 
+    // Quad类型空数组
 	jsample = (*env)->NewObjectArray(env, 0, cls_ArrayOfQuad, NULL);
+    // T[] toArray(T[] a), 将ArrayList列表转换为数组返回
 	return (*env)->CallObjectMethod(env, state.hits, mid_ArrayList_toArray, jsample);
 }
 
@@ -317,7 +326,11 @@ FUN(Page_toStructuredText)(JNIEnv *env, jobject self, jstring joptions)
 
 	fz_try(ctx)
 	{
+#include <android/log.h>
+                __android_log_print(ANDROID_LOG_ERROR, "xzc", "Page_toStructuredText,number = %d", page->number);
+        // 选项
 		fz_parse_stext_options(ctx, &opts, options);
+        // 解析、渲染, 结果保存在text中
 		text = fz_new_stext_page_from_page(ctx, page, &opts);
 	}
 	fz_always(ctx)
@@ -328,6 +341,7 @@ FUN(Page_toStructuredText)(JNIEnv *env, jobject self, jstring joptions)
 	fz_catch(ctx)
 		jni_rethrow(env, ctx);
 
+    // 构建Java StructuredText对象返回
 	return to_StructuredText_safe_own(ctx, env, text);
 }
 

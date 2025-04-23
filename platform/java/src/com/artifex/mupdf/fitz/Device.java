@@ -28,6 +28,7 @@ abstract public class Device
 		Context.init();
 	}
 
+	// 对应本地对象 fz_draw_device / fz_java_device
 	protected long pointer;
 
 	protected native void finalize();
@@ -39,6 +40,8 @@ abstract public class Device
 	private native long newNative();
 
 	protected Device() {
+		// fz_java_device,平台相关的渲染函数,Android平台,最终会调用Java Device子类的相关函数
+		// 参考NativeDevice.java实现,最终还是很多方法在native层去实现
 		pointer = newNative();
 	}
 

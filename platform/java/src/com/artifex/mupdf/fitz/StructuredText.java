@@ -24,6 +24,9 @@ package com.artifex.mupdf.fitz;
 
 import java.util.ArrayList;
 
+/**
+ * 结构化文本, 每一个字符都带坐标信息....
+ */
 public class StructuredText
 {
 	static {
@@ -34,6 +37,7 @@ public class StructuredText
 	public static final int SELECT_WORDS = 1;
 	public static final int SELECT_LINES = 2;
 
+	// 对应fz_stext_page结构
 	private long pointer;
 
 	protected native void finalize();
@@ -49,13 +53,36 @@ public class StructuredText
 	public native Quad[][] search(String needle);
 	public native Quad[] highlight(Point a, Point b);
 	public native Quad snapSelection(Point a, Point b, int mode);
+
+	/**
+	 * 复制两点间的文本
+	 * @param a
+	 * @param b
+	 * @return
+	 */
 	public native String copy(Point a, Point b);
 
+	/**
+	 * 遍历媒体块,遍历过程中找到对应媒体 回调相应方法
+	 * onImageBlock(找到一个图片)
+	 * beginTextBlock(文本块开始)
+	 * 		beginLine(遍历文本块中的行)
+	 * 			onChar(遍历行中的字符)
+	 *		endLine(一行遍历完了)
+	 * endTextBlock(一个文本块遍历完了)
+	 * @param walker
+	 */
 	public native void walk(StructuredTextWalker walker);
 
+	/**
+	 * 获取所有文本块
+	 * @return
+	 */
 	public TextBlock[] getBlocks() {
 		BlockWalker walker = new BlockWalker();
+		// 遍历媒体块,回调函数中保存数据
 		walk(walker);
+		// 遍历完,walker.blocks也填充好数据了了
 		return walker.getBlocks();
 	}
 

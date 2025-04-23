@@ -137,6 +137,7 @@ static int init_base_context(JNIEnv *env)
 		return -1;
 	}
 #else
+    // 创建TLS的key，drop_tls_context为线程回收、或dettach时回调，用于资源释放
 	int ret = pthread_key_create(&context_key, drop_tls_context);
 	if (ret < 0)
 	{
@@ -152,9 +153,12 @@ static int init_base_context(JNIEnv *env)
 		(void)pthread_mutex_init(&mutexes[i], NULL);
 #endif
 
+    // 环境变量 FZ_JAVA_STORE_SIZE 值
 	env_fz_store_size = getenv("FZ_JAVA_STORE_SIZE");
 	if (env_fz_store_size)
 		fz_store_size = fz_atoz(env_fz_store_size);
+    // 初始化上下文
+    // locks 封装的跨平台的加锁、解锁函数
 	base_context = fz_new_context(NULL, &locks, fz_store_size);
 
 	if (!base_context)
@@ -164,10 +168,12 @@ static int init_base_context(JNIEnv *env)
 		return -1;
 	}
 
+    // 日志打印函数
 	fz_set_error_callback(base_context, log_callback, (void *) 1);
 	fz_set_warning_callback(base_context, log_callback, (void *) 0);
 
 	fz_try(base_context)
+        // 注册支持的文档格式处理函数
 		fz_register_document_handlers(base_context);
 	fz_catch(base_context)
 	{
@@ -178,6 +184,7 @@ static int init_base_context(JNIEnv *env)
 	}
 
 #ifdef HAVE_ANDROID
+    // 注册系统字体处理函数
 	fz_install_load_system_font_funcs(base_context,
 		load_droid_font,
 		load_droid_cjk_font,
@@ -222,9 +229,11 @@ FUN(Context_initNative)(JNIEnv *env, jclass cls)
 	 * finding the fids can cause classes to load. This causes
 	 * statics to be setup, which can in turn call JNI code, which
 	 * requires the context. (For example see ColorSpace) */
+    // 初始化上下文
 	if (init_base_context(env) < 0)
 		return -1;
 
+    // 查找Java对象
 	if (find_fids(env) < 0)
 	{
 		fin_base_context(env);

@@ -25,6 +25,9 @@ package com.artifex.mupdf.fitz;
 import java.io.InputStream;
 import java.util.Date;
 
+/**
+ * PDF文档编辑对象
+ */
 public class PDFDocument extends Document
 {
 	/* Languages, keep in sync with FZ_LANG_* */
@@ -90,6 +93,13 @@ public class PDFDocument extends Document
 
 	public native PDFGraftMap newPDFGraftMap();
 	public native PDFObject graftObject(PDFObject obj);
+
+	/**
+	 * 拼接2page
+	 * @param pageTo
+	 * @param src
+	 * @param pageFrom
+	 */
 	public native void graftPage(int pageTo, PDFDocument src, int pageFrom);
 
 	private native PDFObject addStreamBuffer(Buffer buf, Object obj, boolean compressed);
@@ -151,6 +161,11 @@ public class PDFDocument extends Document
 
 	public native void rearrangePages(int[] pages);
 
+	/**
+	 * 保存PDF文档
+	 * @param filename
+	 * @param options
+	 */
 	public native void save(String filename, String options);
 
 	protected native void nativeSaveWithStream(SeekableInputOutputStream stream, String options);

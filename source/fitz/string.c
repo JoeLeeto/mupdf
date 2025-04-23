@@ -528,6 +528,7 @@ fz_chartorune(int *rune, const char *str)
 	int l;
 
 	/*
+	 * 1个字符占1字节
 	 * one character sequence
 	 *	00000-0007F => T1
 	 */
@@ -538,6 +539,7 @@ fz_chartorune(int *rune, const char *str)
 	}
 
 	/*
+	 * 1个字符占2字节
 	 * two character sequence
 	 *	0080-07FF => T2 Tx
 	 */
@@ -554,7 +556,7 @@ fz_chartorune(int *rune, const char *str)
 		return 2;
 	}
 
-	/*
+	/* 1个字符占3字节
 	 * three character sequence
 	 *	0800-FFFF => T3 Tx Tx
 	 */

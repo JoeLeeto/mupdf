@@ -316,9 +316,13 @@ struct fz_stream
 	int error;
 	int eof;
 	int progressive;
+    // 文件读取指针的当前位置
 	int64_t pos;
 	int avail;
 	int bits;
+    // 都指向state->buffer 内存缓冲区
+    // rp 当前处理进度
+    // wp 读取的内容缓存 结束位置, 处理完了, 则再从流中读取一段数据到state->buffer
 	unsigned char *rp, *wp;
 	void *state;
 	fz_stream_next_fn *next;
@@ -437,11 +441,15 @@ static inline int fz_read_byte(fz_context *ctx, fz_stream *stm)
 {
 	int c = EOF;
 
+    // 上次读取到内存中的内容还未处理完, 直接内存中指针移动1字节即可
 	if (stm->rp != stm->wp)
 		return *stm->rp++;
 	if (stm->eof)
 		return EOF;
 	fz_try(ctx)
+        // 创建fz_stream时,next指向SeekableInputStream_next函数
+        // Java层的SeekableInputStream子类 ContentInputStream
+        // 第3个参数未使用, 不会真的只读取1字节, 而是读取8192字节到内存中
 		c = stm->next(ctx, stm, 1);
 	fz_catch(ctx)
 	{

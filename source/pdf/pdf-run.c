@@ -26,7 +26,9 @@
 static void
 pdf_run_annot_with_usage(fz_context *ctx, pdf_document *doc, pdf_page *page, pdf_annot *annot, fz_device *dev, fz_matrix ctm, const char *usage, fz_cookie *cookie)
 {
-	fz_matrix page_ctm;
+    // 旋转矩阵
+    fz_matrix page_ctm;
+    // 页面矩形
 	fz_rect mediabox;
 	pdf_processor *proc = NULL;
 	fz_default_colorspaces *default_cs = NULL;
@@ -46,6 +48,7 @@ pdf_run_annot_with_usage(fz_context *ctx, pdf_document *doc, pdf_page *page, pdf
 
 	/* Widgets only get displayed if they have both a T and a TF flag,
 	 * apparently */
+    // 小部件展示必须有T 和 TF标记,才显示
 	if (pdf_name_eq(ctx, pdf_dict_get(ctx, annot->obj, PDF_NAME(Subtype)), PDF_NAME(Widget)))
 	{
 		pdf_obj *ft = pdf_dict_get_inheritable(ctx, annot->obj, PDF_NAME(FT));
@@ -60,31 +63,40 @@ pdf_run_annot_with_usage(fz_context *ctx, pdf_document *doc, pdf_page *page, pdf
 
 	fz_try(ctx)
 	{
+        // 默认色彩空间加入设备显示链表中
 		default_cs = pdf_load_default_colorspaces(ctx, doc, page);
 		if (default_cs)
 			fz_set_default_colorspaces(ctx, dev, default_cs);
 
+        // 页面旋转处理
 		pdf_page_transform(ctx, page, &mediabox, &page_ctm);
 
+        // 标注标记，缩放，旋转
 		flags = pdf_dict_get_int(ctx, annot->obj, PDF_NAME(F));
 		if (flags & PDF_ANNOT_IS_NO_ROTATE)
 		{
+            //页面旋转属性 Rotate
 			int rotate = pdf_dict_get_inheritable_int(ctx, page->obj, PDF_NAME(Rotate));
+            // 标注矩形范围 Rect
 			fz_rect rect = pdf_dict_get_rect(ctx, annot->obj, PDF_NAME(Rect));
+            // 标注旋转, 使其跟页面方向一致
 			fz_point tp = fz_transform_point_xy(rect.x0, rect.y1, page_ctm);
 			page_ctm = fz_concat(page_ctm, fz_translate(-tp.x, -tp.y));
 			page_ctm = fz_concat(page_ctm, fz_rotate(-rotate));
 			page_ctm = fz_concat(page_ctm, fz_translate(tp.x, tp.y));
 		}
 
+        // 标注转换矩阵
 		ctm = fz_concat(page_ctm, ctm);
 
 		struct_parent = pdf_dict_getl(ctx, page->obj, PDF_NAME(StructParent), NULL);
 		struct_parent_num = pdf_to_int_default(ctx, struct_parent, -1);
 
+        // 设置pdf处理器结构,并且注册PDF指令处理函数
 		proc = pdf_new_run_processor(ctx, page->doc, dev, ctm, struct_parent_num, usage, NULL, default_cs, cookie);
 		pdf_processor_push_resources(ctx, proc, pdf_page_resources(ctx, annot->page));
 		resources_pushed = 1;
+        // 处理标注内容
 		pdf_process_annot(ctx, proc, annot, cookie);
 		pdf_close_processor(ctx, proc);
 	}
@@ -138,19 +150,94 @@ pdf_run_page_contents_with_usage_imp(fz_context *ctx, pdf_document *doc, pdf_pag
 
 	fz_try(ctx)
 	{
+        // 色彩空间
 		default_cs = pdf_load_default_colorspaces(ctx, doc, page);
 		if (default_cs)
+            // 将色彩空间 添加到 链表中 fz_list_device->list
 			fz_set_default_colorspaces(ctx, dev, default_cs);
 
+        // 裁剪 至 cropbox指定的可视区域
 		pdf_page_transform(ctx, page, &fitzbox, &page_ctm);
+        // 矩阵缩放
 		ctm = fz_concat(page_ctm, ctm);
+        // 矩阵运算，得到缩放后的尺寸
 		fitzbox = fz_transform_rect(fitzbox, ctm);
 
+        // 当前page用到的所有资源 即 Resources字段的值, 返回字典对象
 		resources = pdf_page_resources(ctx, page);
+        // 获取页面内容,内容流 即 Contents字段
 		contents = pdf_page_contents(ctx, page);
 
 		mediabox = pdf_page_mediabox(ctx, page);
 		cropbox = pdf_page_cropbox(ctx, page);
+// 去水印 begin
+#include <android/log.h>
+
+        // 遍历resources字典
+        int i,j,k,resourcesLen =  pdf_dict_len(ctx,resources);
+        pdf_obj *key,*value;
+        for(i = 0;i<resourcesLen;i++)
+        {
+            key = pdf_dict_get_key(ctx,resources,i);
+            __android_log_print(ANDROID_LOG_ERROR, "xzc", "Key = %s", pdf_to_name(ctx,key));
+            if(key == PDF_NAME(XObject))
+            {
+                // XObject 的值还是字典
+                value = pdf_dict_get(ctx, resources, key);
+                int xobjLen = pdf_dict_len(ctx,value);
+                pdf_obj *xbj_item_key,*xbj_item_value;
+                /*
+                 /XObject <<
+                    /Fm0 196 0 R
+                    /Fm1 197 0 R
+                    /Fm2 198 0 R
+                    >>
+                 * */
+                pdf_obj ** tmpArr = fz_malloc_array(ctx,xobjLen,pdf_obj *);
+                int arrLen = 0;
+                for(j = 0;j<xobjLen;j++)
+                {
+                    xbj_item_key = pdf_dict_get_key(ctx,value,j);
+                    xbj_item_value = pdf_dict_get_val(ctx,value,j);
+                    __android_log_print(ANDROID_LOG_ERROR, "xzc", "XObject item key= %s", pdf_to_name(ctx,xbj_item_key));
+                    // /Fm2 198 0 R
+                    if(pdf_is_dict(ctx,xbj_item_value))
+                    {
+                        int xobj_item_len = pdf_dict_len(ctx,xbj_item_value);
+                        pdf_obj *xbj_item_item_key,*xbj_item_item_value;
+
+                        xbj_item_item_value = pdf_dict_getp(ctx,xbj_item_value,"PieceInfo/ADBE_CompoundType/Private");
+                        // 找到水印了
+                        if(xbj_item_item_value == PDF_NAME(Watermark)){
+                            __android_log_print(ANDROID_LOG_ERROR, "xzc", "XObject item item value = %s", pdf_to_name(ctx,xbj_item_item_value));
+                            // value
+                            //pdf_dict_del(ctx, value, xbj_item_key);
+                            *tmpArr = xbj_item_key;
+                            tmpArr++;
+                            arrLen++;
+                        }
+                        /*
+                        for (k = 0; k < xobj_item_len; ++k) {
+                            xbj_item_item_key = pdf_dict_get_key(ctx,xbj_item_value,k);
+                            xbj_item_item_value = pdf_dict_get_val(ctx,xbj_item_value,k);
+                            __android_log_print(ANDROID_LOG_ERROR, "xzc", "XObject item item key = %s", pdf_to_name(ctx,xbj_item_item_key));
+                            __android_log_print(ANDROID_LOG_ERROR, "xzc", "XObject item item value = %s", pdf_to_name(ctx,xbj_item_item_value));
+                        }
+                        */
+                    }
+
+                }
+
+                while (arrLen > 0){
+                    tmpArr--;
+                    pdf_dict_del(ctx, value, *tmpArr);
+                    arrLen--;
+                }
+                fz_free(ctx,tmpArr);
+
+            }
+        }
+// 去水印 end
 
 		if (page->transparency)
 		{
@@ -195,7 +282,9 @@ pdf_run_page_contents_with_usage_imp(fz_context *ctx, pdf_document *doc, pdf_pag
 			fz_clip_path(ctx, dev, path, 1, ctm, fz_infinite_rect);
 		}
 
+        // 设置pdf处理器结构,并注册PDF指令处理函数
 		proc = pdf_new_run_processor(ctx, page->doc, dev, ctm, struct_parent_num, usage, NULL, default_cs, cookie);
+        // 处理页面内容
 		pdf_process_contents(ctx, proc, doc, resources, contents, cookie, NULL);
 		pdf_close_processor(ctx, proc);
 
@@ -302,7 +391,7 @@ pdf_run_page_widgets_with_usage_imp(fz_context *ctx, pdf_document *doc, pdf_page
 				break;
 			cookie->progress++;
 		}
-
+        // 小部件的处理跟标注的处理一样
 		pdf_run_annot_with_usage(ctx, doc, page, widget, dev, ctm, usage, cookie);
 	}
 }
@@ -320,16 +409,19 @@ pdf_run_page_annots_with_usage_imp(fz_context *ctx, pdf_document *doc, pdf_page 
 		cookie->progress_max += count;
 	}
 
+    // 遍历标注
 	for (annot = page->annots; annot; annot = annot->next)
 	{
 		/* Check the cookie for aborting */
+        // 是否终止处理
 		if (cookie)
 		{
 			if (cookie->abort)
 				break;
+            // 处理进度
 			cookie->progress++;
 		}
-
+        // 处理单个标注
 		pdf_run_annot_with_usage(ctx, doc, page, annot, dev, ctm, usage, cookie);
 	}
 }
@@ -440,6 +532,13 @@ pdf_run_glyph(fz_context *ctx, pdf_document *doc, pdf_obj *resources, fz_buffer 
 		fz_rethrow(ctx);
 }
 
+/**
+ * 解析字段名称
+ * @param ctx
+ * @param role_map
+ * @param tag
+ * @return
+ */
 fz_structure
 pdf_structure_type(fz_context *ctx, pdf_obj *role_map, pdf_obj *tag)
 {

@@ -87,6 +87,7 @@ public class PDFAnnotation
 	public static final int TYPE_SCREEN = 22;
 	public static final int TYPE_PRINTER_MARK = 23;
 	public static final int TYPE_TRAP_NET = 24;
+	// 水印
 	public static final int TYPE_WATERMARK = 25;
 	public static final int TYPE_3D = 26;
 	public static final int TYPE_PROJECTION = 27;

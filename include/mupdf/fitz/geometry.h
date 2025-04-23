@@ -756,9 +756,12 @@ float fz_matrix_max_expansion(fz_matrix m);
 
 	The significant difference between quads and rects is that
 	the edges of quads are not axis aligned.
+
+    四个坐标点定义的四边形, 与rect矩形的区别:四边形的边没有对齐,不平行
 */
 typedef struct
 {
+    // 上左、上右、下左、下右
 	fz_point ul, ur, ll, lr;
 } fz_quad;
 

@@ -51,6 +51,7 @@ enum {
 
 typedef struct {
 	fz_irect scissor;
+    // Bitmap像素数据
 	fz_pixmap *dest;
 	fz_pixmap *mask;
 	fz_pixmap *shape;
@@ -77,6 +78,7 @@ typedef struct fz_draw_device
 	int top;
 	fz_scale_cache *cache_x;
 	fz_scale_cache *cache_y;
+    // dest字段 封装了Bitmap像素数据
 	fz_draw_state *stack;
 	int stack_cap;
 	fz_draw_state init_stack[STACK_SIZE];
@@ -3079,6 +3081,8 @@ new_draw_device(fz_context *ctx, fz_matrix transform, fz_pixmap *dest, const fz_
 {
 	fz_draw_device *dev = fz_new_derived_device(ctx, fz_draw_device);
 
+    // 注册绘制相关函数, (直接操作、运算像素数据)
+
 	dev->super.drop_device = fz_draw_drop_device;
 	dev->super.close_device = fz_draw_close_device;
 
@@ -3118,6 +3122,7 @@ new_draw_device(fz_context *ctx, fz_matrix transform, fz_pixmap *dest, const fz_
 	dev->top = 0;
 	dev->stack = &dev->init_stack[0];
 	dev->stack_cap = STACK_SIZE;
+    // dest字段 封装了Bitmap像素数据
 	dev->stack[0].dest = dest;
 	dev->stack[0].shape = NULL;
 	dev->stack[0].group_alpha = NULL;

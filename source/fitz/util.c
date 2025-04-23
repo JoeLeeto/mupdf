@@ -32,10 +32,14 @@ fz_new_display_list_from_page(fz_context *ctx, fz_page *page)
 
 	fz_var(dev);
 
+    // 开辟内存 fz_display_list,创建空链表, 用于保存 页面显示 display
 	list = fz_new_display_list(ctx, fz_bound_page(ctx, page));
 	fz_try(ctx)
 	{
+        // 开辟 fz_list_device，为页面 显示链表 创建 渲染设备,显示链表保存在fz_list_device->list 字段,
+        // 并 注册 相关操作, 将PDF文档的绘制命令 转换成 工程命令 的函数
 		dev = fz_new_list_device(ctx, list);
+        // 解析页面PDF指令,封装成工程指令
 		fz_run_page(ctx, page, dev, fz_identity, NULL);
 		fz_close_device(ctx, dev);
 	}
@@ -303,10 +307,14 @@ fz_new_stext_page_from_page(fz_context *ctx, fz_page *page, const fz_stext_optio
 	if (page == NULL)
 		return NULL;
 
+    // 开辟fz_stext_page
 	text = fz_new_stext_page(ctx, fz_bound_page(ctx, page));
 	fz_try(ctx)
 	{
+        // 开辟 fz_stext_device, 并注册渲染相关函数
+        // text保存在fz_stext_device->page字段
 		dev = fz_new_stext_device(ctx, text, options);
+        // 渲染页面内容 , 解析\执行\渲染结果保存在text中
 		fz_run_page_contents(ctx, page, dev, fz_identity, NULL);
 		fz_close_device(ctx, dev);
 	}
@@ -407,12 +415,17 @@ fz_search_page(fz_context *ctx, fz_page *page, const char *needle, int *hit_mark
 int
 fz_search_page_cb(fz_context *ctx, fz_page *page, const char *needle, fz_search_callback_fn *cb, void *opaque)
 {
+    // 搜索选项, 行尾的连字符将被删除，行将被合并
 	fz_stext_options opts = { FZ_STEXT_DEHYPHENATE };
+#include <android/log.h>
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "search flags = %d", opts.flags);
 	fz_stext_page *text;
 	int count = 0;
-
+    // 渲染页面内容, 并将渲染结果保存在text中
 	text = fz_new_stext_page_from_page(ctx, page, &opts);
 	fz_try(ctx)
+        // 从text中搜索关键字
+        //  返回搜索结果个数
 		count = fz_search_stext_page_cb(ctx, text, needle, cb, opaque);
 	fz_always(ctx)
 		fz_drop_stext_page(ctx, text);
@@ -496,14 +509,19 @@ fz_new_buffer_from_stext_page(fz_context *ctx, fz_stext_page *page)
 	buf = fz_new_buffer(ctx, 256);
 	fz_try(ctx)
 	{
+        // 遍历page文本块
 		for (block = page->first_block; block; block = block->next)
 		{
 			if (block->type == FZ_STEXT_BLOCK_TEXT)
 			{
+                // 遍历所有文本行
 				for (line = block->u.t.first_line; line; line = line->next)
 				{
+                    // 遍历该行所有字符
 					for (ch = line->first_char; ch; ch = ch->next)
 						fz_append_rune(ctx, buf, ch->c);
+                    // 补了换行,在搜索查找时,文本换行了,就匹配不上了(多了换行符,比较时不相同了)
+                    //  注释掉这2行代码即可
 					fz_append_byte(ctx, buf, '\n');
 				}
 				fz_append_byte(ctx, buf, '\n');

@@ -256,6 +256,11 @@ fz_clear_buffer(fz_context *ctx, fz_buffer *buf)
 	buf->len = 0;
 }
 
+/**
+ * 字符串追加结束符
+ * @param ctx
+ * @param buf
+ */
 void
 fz_terminate_buffer(fz_context *ctx, fz_buffer *buf)
 {

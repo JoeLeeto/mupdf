@@ -653,6 +653,14 @@ end:
 	return op;
 }
 
+/**
+ * 解析字典, 返回填充好全部字段的字典对象
+ * @param ctx
+ * @param doc
+ * @param file
+ * @param buf
+ * @return
+ */
 pdf_obj *
 pdf_parse_dict(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *buf)
 {
@@ -662,6 +670,7 @@ pdf_parse_dict(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *
 	pdf_token tok;
 	int64_t a, b;
 
+    // 开辟字典空间
 	dict = pdf_new_dict(ctx, doc, 8);
 
 	fz_var(key);
@@ -683,6 +692,7 @@ pdf_parse_dict(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *
 			if (tok != PDF_TOK_NAME)
 				fz_throw(ctx, FZ_ERROR_SYNTAX, "invalid key in dict");
 
+            // 创建 pdf_obj_name 对象,
 			key = pdf_new_name(ctx, buf->scratch);
 
 			tok = pdf_lex(ctx, file, buf);
@@ -690,10 +700,12 @@ pdf_parse_dict(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *
 			switch (tok)
 			{
 			case PDF_TOK_OPEN_ARRAY:
+                // value是数组,则解析数组
 				val = pdf_parse_array(ctx, doc, file, buf);
 				break;
 
 			case PDF_TOK_OPEN_DICT:
+                // 字典
 				val = pdf_parse_dict(ctx, doc, file, buf);
 				break;
 
@@ -706,6 +718,8 @@ pdf_parse_dict(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *
 
 			case PDF_TOK_INT:
 				/* 64-bit to allow for numbers > INT_MAX and overflow */
+                // <</Size 106 /Root 1 0 R /Info 3 0 R /ID [<09a9cddc1d8a456490bf0e8a13e984ff><a6b104ebe99e44b19edc6b753f0164ab>]>>
+                // 读取到一个整数, 后面可以是Name、关键字、还是整数、间接对象...
 				a = buf->i;
 				tok = pdf_lex(ctx, file, buf);
 				if (tok == PDF_TOK_CLOSE_DICT || tok == PDF_TOK_NAME ||
@@ -718,8 +732,10 @@ pdf_parse_dict(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *
 				}
 				if (tok == PDF_TOK_INT)
 				{
+                    // 第二个整数
 					b = buf->i;
 					tok = pdf_lex(ctx, file, buf);
+                    // 间接对象
 					if (tok == PDF_TOK_R)
 					{
 						val = pdf_new_indirect(ctx, doc, a, b);
@@ -735,6 +751,7 @@ pdf_parse_dict(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *
 				break;
 			}
 
+            // 保存键值对到字典
 			pdf_dict_put(ctx, dict, key, val);
 			pdf_drop_obj(ctx, val);
 			val = NULL;
@@ -797,6 +814,7 @@ pdf_parse_ind_obj_or_newobj(fz_context *ctx, pdf_document *doc, fz_stream *file,
 			*try_repair = 1;
 		fz_throw(ctx, FZ_ERROR_SYNTAX, "expected object number");
 	}
+    // 对象编号
 	num = buf->i;
 	if (num < 0 || num > PDF_MAX_OBJECT_NUMBER)
 		fz_throw(ctx, FZ_ERROR_SYNTAX, "object number out of range");
@@ -808,6 +826,7 @@ pdf_parse_ind_obj_or_newobj(fz_context *ctx, pdf_document *doc, fz_stream *file,
 			*try_repair = 1;
 		fz_throw(ctx, FZ_ERROR_SYNTAX, "expected generation number (%d ? obj)", num);
 	}
+    // 生成编号
 	gen = buf->i;
 	if (gen < 0 || gen >= 65536)
 	{
@@ -817,6 +836,7 @@ pdf_parse_ind_obj_or_newobj(fz_context *ctx, pdf_document *doc, fz_stream *file,
 	}
 
 	tok = pdf_lex(ctx, file, buf);
+    // "newobj"
 	if (tok == PDF_TOK_NEWOBJ && newobj)
 	{
 		*newobj = 1;
@@ -825,6 +845,7 @@ pdf_parse_ind_obj_or_newobj(fz_context *ctx, pdf_document *doc, fz_stream *file,
 		if (ostmofs) *ostmofs = 0;
 		return NULL;
 	}
+    // "obj"
 	if (tok != PDF_TOK_OBJ)
 	{
 		if (try_repair)
@@ -834,6 +855,7 @@ pdf_parse_ind_obj_or_newobj(fz_context *ctx, pdf_document *doc, fz_stream *file,
 
 	tok = pdf_lex(ctx, file, buf);
 
+    // 直接对象中 字典解析
 	switch (tok)
 	{
 	case PDF_TOK_OPEN_ARRAY:
@@ -865,6 +887,7 @@ pdf_parse_ind_obj_or_newobj(fz_context *ctx, pdf_document *doc, fz_stream *file,
 		{
 			b = buf->i;
 			tok = pdf_lex(ctx, file, buf);
+            // 间接对象
 			if (tok == PDF_TOK_R)
 			{
 				obj = pdf_new_indirect(ctx, doc, a, b);
@@ -887,6 +910,7 @@ pdf_parse_ind_obj_or_newobj(fz_context *ctx, pdf_document *doc, fz_stream *file,
 		if (read_next_token)
 			tok = pdf_lex(ctx, file, buf);
 
+        // 内容流
 		if (tok == PDF_TOK_STREAM)
 		{
 			int c = fz_read_byte(ctx, file);
@@ -900,6 +924,7 @@ pdf_parse_ind_obj_or_newobj(fz_context *ctx, pdf_document *doc, fz_stream *file,
 				else
 					fz_read_byte(ctx, file);
 			}
+            // 记录内容流偏移量
 			stm_ofs = fz_tell(ctx, file);
 		}
 		else if (tok == PDF_TOK_ENDOBJ)
@@ -925,6 +950,17 @@ pdf_parse_ind_obj_or_newobj(fz_context *ctx, pdf_document *doc, fz_stream *file,
 	return obj;
 }
 
+/**
+ * 解析直接对象, 返回直接对象的字典 内容流未处理,只保存了内容流的位置偏移量
+ * @param ctx
+ * @param doc
+ * @param file 文件流
+ * @param onum 返回对象编号
+ * @param ogen 返回生成编号
+ * @param ostmofs 内容流偏移量
+ * @param try_repair
+ * @return
+ */
 pdf_obj *
 pdf_parse_ind_obj(fz_context *ctx, pdf_document *doc, fz_stream *file,
 	int *onum, int *ogen, int64_t *ostmofs, int *try_repair)

@@ -118,6 +118,7 @@ typedef struct fz_stext_grid_positions fz_stext_grid_positions;
 
 	FZ_STEXT_DEHYPHENATE: If this option is set, hyphens at the
 	end of a line will be removed and the lines will be merged.
+    行尾的连字符将被删除，行将被合并。
 
 	FZ_STEXT_PRESERVE_SPANS: If this option is set, spans on the same line
 	will not be merged. Each line will thus be a span of text with the same
@@ -292,6 +293,7 @@ typedef struct
 
 enum
 {
+    // 文本快搜索
 	FZ_STEXT_BLOCK_TEXT = 0,
 	FZ_STEXT_BLOCK_IMAGE = 1,
 	FZ_STEXT_BLOCK_STRUCT = 2,
@@ -306,8 +308,10 @@ enum
 struct fz_stext_block
 {
 	int type;
+    // 文本范围
 	fz_rect bbox;
 	union {
+        //
 		struct { fz_stext_line *first_line, *last_line; } t;
 		struct { fz_matrix transform; fz_image *image; } i;
 		struct { fz_stext_struct *down; int index; } s;
@@ -322,9 +326,12 @@ struct fz_stext_block
 */
 struct fz_stext_line
 {
+    // 行的方向, 垂直、水平
 	int wmode; /* 0 for horizontal, 1 for vertical */
+    // 归一化的基线坐标
 	fz_point dir; /* normalized direction of baseline */
-	fz_rect bbox;
+	// 文本行范围
+    fz_rect bbox;
 	fz_stext_char *first_char, *last_char;
 	fz_stext_line *prev, *next;
 };
@@ -335,12 +342,16 @@ struct fz_stext_line
 */
 struct fz_stext_char
 {
+    // 字符
 	int c; /* unicode character value */
+    // 左对齐、还是右对齐
 	uint16_t bidi; /* even for LTR, odd for RTL - probably only needs 8 bits? */
 	uint16_t flags;
 	uint32_t argb; /* sRGB hex color (alpha in top 8 bits, then r, then g, then b in low bits) */
 	fz_point origin;
+    // 字符范围
 	fz_quad quad;
+    // 字符大小
 	float size;
 	fz_font *font;
 	fz_stext_char *next;
