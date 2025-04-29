@@ -1728,8 +1728,8 @@ int fz_display_list_is_empty(fz_context *ctx, const fz_display_list *list)
  * @param ctx
  * @param list
  * @param dev
- * @param top_ctm
- * @param scissor
+ * @param top_ctm  上层传入的转换矩阵，如:根据显示控件大小，缩放page至对应尺寸
+ * @param scissor  裁剪区域，一般为null
  * @param cookie
  */
 void
@@ -1745,6 +1745,7 @@ fz_run_display_list(fz_context *ctx, fz_display_list *list, fz_device *dev, fz_m
 	/* Current graphics state as unpacked from list */
 	fz_path *path = NULL;
 	float alpha = 1.0f;
+    // 单位矩阵
 	fz_matrix ctm = fz_identity;
 	fz_stroke_state *stroke = NULL;
 	float color[FZ_MAX_COLORS] = { 0 };
@@ -2019,7 +2020,7 @@ fz_run_display_list(fz_context *ctx, fz_display_list *list, fz_device *dev, fz_m
 		}
 
 visible:
-        // 矩阵乘积
+        // 矩阵乘积，转换page，对page的转换，最终会实施到page内容上(图片、文字)
 		trans_ctm = fz_concat(ctm, top_ctm);
 
 		fz_try(ctx)
@@ -2070,6 +2071,8 @@ visible:
 			case FZ_CMD_FILL_IMAGE:
 				fz_unpack_color_params(&color_params, n.flags);
 				align_node_for_pointer(&node);
+                // 填充一张图片，此时node是一张图片数据
+                //  绘制内容到 栈顶 (此时指向Java层Bitmap的像素内存空间)
 				fz_fill_image(ctx, dev, *(fz_image **)node, trans_ctm, alpha, color_params);
 				break;
 			case FZ_CMD_FILL_IMAGE_MASK:

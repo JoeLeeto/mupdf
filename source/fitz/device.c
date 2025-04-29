@@ -74,10 +74,13 @@ fz_close_device(fz_context *ctx, fz_device *dev)
 
 	fz_try(ctx)
 	{
+        // 释放像素内存
+        // fz_draw_close_device
 		if (dev->close_device)
 			dev->close_device(ctx, dev);
 	}
 	fz_always(ctx)
+        // 置空device内字段值
 		fz_disable_device(ctx, dev);
 	fz_catch(ctx)
 		fz_rethrow(ctx);
@@ -346,12 +349,23 @@ fz_fill_shade(fz_context *ctx, fz_device *dev, fz_shade *shade, fz_matrix ctm, f
 	}
 }
 
+/**
+ * 渲染一张图片
+ * @param ctx
+ * @param dev
+ * @param image 内容流中的图片
+ * @param ctm 上层传入的转换矩阵，如:根据显示控件大小，缩放page至对应尺寸；对page的转换，最终会实施到page内容上(图片、文字)
+ * @param alpha
+ * @param color_params
+ */
 void
 fz_fill_image(fz_context *ctx, fz_device *dev, fz_image *image, fz_matrix ctm, float alpha, fz_color_params color_params)
 {
 	if (image->colorspace == NULL)
 		fz_throw(ctx, FZ_ERROR_ARGUMENT, "argument to fill image must be a color image");
-	if (dev->fill_image)
+	// 指向 fz_draw_fill_image
+    // 绘制pixmap内容到 栈顶 (此时指向Java层Bitmap的像素内存空间)
+    if (dev->fill_image)
 	{
 		fz_try(ctx)
 			dev->fill_image(ctx, dev, image, ctm, alpha, color_params);

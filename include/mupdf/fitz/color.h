@@ -50,13 +50,19 @@ typedef struct fz_colorspace fz_colorspace;
 typedef struct fz_pixmap fz_pixmap;
 
 /* Color handling parameters: rendering intent, overprint, etc. */
-
+/**
+ * 颜色处理参数：渲染意图、套印等。
+ */
 enum
 {
 	/* Same order as needed by lcms */
+    // 感知恒定
 	FZ_RI_PERCEPTUAL,
+    // 相对色度匹配
 	FZ_RI_RELATIVE_COLORIMETRIC,
+    // 饱和度
 	FZ_RI_SATURATION,
+    // 绝对色度匹配
 	FZ_RI_ABSOLUTE_COLORIMETRIC,
 };
 
@@ -93,6 +99,9 @@ const char *fz_rendering_intent_name(int ri);
 */
 enum { FZ_MAX_COLORS = 32 };
 
+/**
+ * 色彩空间类型
+ */
 enum fz_colorspace_type
 {
 	FZ_COLORSPACE_NONE,
@@ -107,7 +116,9 @@ enum fz_colorspace_type
 
 enum
 {
-	FZ_COLORSPACE_IS_DEVICE = 1,
+	// 设备相关颜色空间
+    FZ_COLORSPACE_IS_DEVICE = 1,
+    // 设备无关颜色空间
 	FZ_COLORSPACE_IS_ICC = 2,
 	FZ_COLORSPACE_HAS_CMYK = 4,
 	FZ_COLORSPACE_HAS_SPOTS = 8,
@@ -391,27 +402,36 @@ void fz_set_default_cmyk(fz_context *ctx, fz_default_colorspaces *default_cs, fz
 void fz_set_default_output_intent(fz_context *ctx, fz_default_colorspaces *default_cs, fz_colorspace *cs);
 
 /* Implementation details: subject to change. */
-
+/**
+ * 色彩空间，如：RGB、YUV、HSV、YCbCr
+ */
 struct fz_colorspace
 {
 	fz_key_storable key_storable;
+    // 色彩空间类型
 	enum fz_colorspace_type type;
+    // 标识，如：FZ_COLORSPACE_IS_DEVICE、
 	int flags;
+    // 每个像素颜色值占用字节数
 	int n;
+    // 色彩空间名，如：CalGray，CalRGB，Lab，ICCBased。
 	char *name;
 	union {
 #if FZ_ENABLE_ICC
+        // icc色彩空间
 		struct {
 			fz_buffer *buffer;
 			unsigned char md5[16];
 			fz_icc_profile *profile;
 		} icc;
 #endif
+        // indexed色彩空间
 		struct {
 			fz_colorspace *base;
 			int high;
 			unsigned char *lookup;
 		} indexed;
+        // separation 色彩空间
 		struct {
 			fz_colorspace *base;
 			void (*eval)(fz_context *ctx, void *tint, const float *s, int sn, float *d, int dn);

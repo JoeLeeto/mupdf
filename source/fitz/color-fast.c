@@ -175,6 +175,13 @@ static void lab_to_cmyk(fz_context *ctx, fz_color_converter *cc, const float *la
 	rgb_to_cmyk(ctx, cc, rgb, cmyk);
 }
 
+/**
+ * 根据源色彩空间类型、目标色彩空间类型，返回对应的转换函数
+ * @param ctx
+ * @param ss
+ * @param ds
+ * @return
+ */
 fz_color_convert_fn *
 fz_lookup_fast_color_converter(fz_context *ctx, fz_colorspace *ss, fz_colorspace *ds)
 {

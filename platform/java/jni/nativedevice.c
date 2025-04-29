@@ -45,7 +45,7 @@ struct NativeDeviceInfo
 	 * The samples pointer in pixmap is updated on every lock/unlock, to
 	 * cope with the object moving in memory.
 	 */
-    // 封装了Bitmap对象中的像素数据
+    // 本地开辟的像素内存空间
 	fz_pixmap *pixmap;
 	int xOffset;
 	int yOffset;
@@ -67,6 +67,7 @@ static NativeDeviceInfo *lockNativeDevice(JNIEnv *env, jobject self, int *err)
 		/* Some devices (like the Displaylist device) need no locking, so have no info. */
 		return NULL;
 	}
+    // Java层的Bitmap对象
 	info->object = (*env)->GetObjectField(env, self, fid_NativeDevice_nativeResource);
 
     // 锁定 Bitmap 的像素数据，函数指针 指向 androidDrawDevice_lock
@@ -93,12 +94,15 @@ FUN(NativeDevice_finalize)(JNIEnv *env, jobject self)
 
 	if (!ctx) return;
 
+    // 调用Java父类Device的finalize方法
 	FUN(Device_finalize)(env, self); /* Call super.finalize() */
 
 	ninfo = CAST(NativeDeviceInfo *, (*env)->GetLongField(env, self, fid_NativeDevice_nativeInfo));
 	if (ninfo)
 	{
-		fz_drop_pixmap(ctx, ninfo->pixmap);
+		// 释放像素内存
+        fz_drop_pixmap(ctx, ninfo->pixmap);
+        // 释放NativeDevice对象内容
 		fz_free(ctx, ninfo);
 	}
 
@@ -120,6 +124,7 @@ FUN(NativeDevice_close)(JNIEnv *env, jobject self)
 	if (err)
 		return;
 	fz_try(ctx)
+        //释放图片像素内存，置空device内字段值
 		fz_close_device(ctx, dev);
 	fz_always(ctx)
 		unlockNativeDevice(env, info);

@@ -80,6 +80,7 @@ typedef struct
 /**
 	Buffers of compressed data; typically for the source data
 	for images.
+ pdf压缩的数据
 */
 typedef struct
 {

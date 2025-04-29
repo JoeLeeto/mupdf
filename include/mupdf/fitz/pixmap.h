@@ -430,14 +430,20 @@ fz_unpack_stream(fz_context *ctx, fz_stream *src, int depth, int w, int h, int n
 struct fz_pixmap
 {
 	fz_storable storable;
-	int x, y, w, h;
+	// 图片坐标、宽高
+    int x, y, w, h;
+    // 每个像素颜色值占用字节数
 	unsigned char n;
 	unsigned char s;
+    // 透明度
 	unsigned char alpha;
 	unsigned char flags;
+    // 图像数据中每一行所占用的字节数, 它不仅包括图像的实际数据，还可能包含一些填充字节
+    // Stride = 每像素占用的字节数（即像素位数/8） * 图像宽度
 	ptrdiff_t stride;
 	fz_separations *seps;
 	int xres, yres;
+    // 色彩空间，如：RGB、YUV、HSV、YCbCr
 	fz_colorspace *colorspace;
     // 指向 Bitmap 像素数据
 	unsigned char *samples;

@@ -24,6 +24,7 @@
 #include "draw-imp.h"
 
 #include <string.h>
+#include <android/log.h>
 
 /* Unpack image samples and optionally pad pixels with opaque alpha */
 
@@ -172,6 +173,7 @@ fz_unpack_line_with_padding(unsigned char *dp, unsigned char *sp, int w, int n, 
 	{
 		for (k = 0; k < n; k++)
 			*dp++ = *sp++;
+        // 填充1字节
 		*dp++ = 255;
 	}
 }
@@ -383,22 +385,38 @@ fz_decode_tile(fz_context *ctx, fz_pixmap *pix, const float *decode)
 	}
 }
 
+/**
+ * 解压缩后的图片数据(图片还是编码状态，未解码成位图)
+ */
 typedef struct
 {
-	fz_stream *src;
+	// 文件流
+    fz_stream *src;
+    // BitsPerComponent，即每个颜色分度占几个bit位
 	int depth;
 	int w;
 	int h;
+    // 一个像素颜色值占几个字节
 	int n;
 	int skip;
 	int pad;
 	int scale;
+    // pdf压缩图片(图片还是编码状态，未解码成位图)，一行占多少字节
 	int src_stride;
+    // pdf解压缩后的图片(图片还是编码状态，未解码成位图)一行占多少字节
 	int dst_stride;
+    // 解压缩函数
 	fz_unpack_line_fn unpack;
 	unsigned char buf[1];
 } unpack_state;
 
+/**
+ * 解压缩一行像素
+ * @param ctx
+ * @param stm
+ * @param max
+ * @return
+ */
 static int
 unpack_next(fz_context *ctx, fz_stream *stm, size_t max)
 {
@@ -408,7 +426,8 @@ unpack_next(fz_context *ctx, fz_stream *stm, size_t max)
 	stm->rp = state->buf;
 	do
 	{
-		size_t a = fz_available(ctx, state->src, n);
+		// 从文件流中读取一行压缩图片的像素数据
+        size_t a = fz_available(ctx, state->src, n);
 		if (a == 0)
 			return EOF;
 		if (a > n)
@@ -423,6 +442,7 @@ unpack_next(fz_context *ctx, fz_stream *stm, size_t max)
 	state->h--;
 	stm->pos += state->dst_stride;
 	stm->wp = stm->rp + state->dst_stride;
+    // 调用解压缩函数解码
 	state->unpack(stm->rp, state->buf, state->w, state->n, state->depth, state->scale, state->pad, state->skip);
 
 	return *stm->rp++;
@@ -434,10 +454,24 @@ unpack_drop(fz_context *ctx, void *state)
 	fz_free(ctx, state);
 }
 
+/**
+ * 解码图片
+ * @param ctx
+ * @param src  内容流
+ * @param depth  BitsPerComponent，即每个颜色分度占几个bit位
+ * @param w
+ * @param h
+ * @param n  一个像素颜色值占几个字节
+ * @param indexed
+ * @param pad
+ * @param skip
+ * @return
+ */
 fz_stream *
 fz_unpack_stream(fz_context *ctx, fz_stream *src, int depth, int w, int h, int n, int indexed, int pad, int skip)
 {
-	int src_stride = (w*depth*n+7)>>3;
+	// 一行像素占多少字节
+    int src_stride = (w*depth*n+7)>>3;
 	int dst_stride;
 	unpack_state *state;
 	fz_unpack_line_fn unpack_line = NULL;
@@ -456,6 +490,11 @@ fz_unpack_stream(fz_context *ctx, fz_stream *src, int depth, int w, int h, int n
 
 	dst_stride = w * (n + !!pad);
 
+    __android_log_print(ANDROID_LOG_ERROR,
+                        "xzc", "fz_unpack_stream,src_stride = %d,dst_stride = %d,n = %d,depth = %d,scale = %d,pad = %d,skip = %d",
+                        src_stride,dst_stride,n,depth,scale,pad,skip);
+
+    // 选择合适的解压缩函数
 	if (n == 1 && depth == 1 && scale == 1 && !pad && !skip)
 		unpack_line = fz_unpack_mono_line_unscaled;
 	else if (n == 1 && depth == 1 && scale == 255 && !pad && !skip)
@@ -486,5 +525,6 @@ fz_unpack_stream(fz_context *ctx, fz_stream *src, int depth, int w, int h, int n
 	state->src_stride = src_stride;
 	state->dst_stride = dst_stride;
 
+    // 新建流，unpack_next
 	return fz_new_stream(ctx, state, unpack_next, unpack_drop);
 }

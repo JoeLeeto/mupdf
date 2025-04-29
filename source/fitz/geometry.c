@@ -469,6 +469,12 @@ fz_intersect_rect(fz_rect a, fz_rect b)
 	return a;
 }
 
+/**
+ * 矩形交集
+ * @param a
+ * @param b
+ * @return
+ */
 fz_irect
 fz_intersect_irect(fz_irect a, fz_irect b)
 {

@@ -74,13 +74,19 @@ void fz_icc_transform_pixmap(fz_context *ctx, fz_icc_link *link, const fz_pixmap
 
 typedef void (fz_color_convert_fn)(fz_context *ctx, fz_color_converter *cc, const float *src, float *dst);
 
+/**
+ * 封装色彩空间转换操作
+ */
 struct fz_color_converter
 {
-	fz_color_convert_fn *convert;
+	// 色彩空间转换函数
+    fz_color_convert_fn *convert;
 	fz_color_convert_fn *convert_via;
+    // 目标色彩空间
 	fz_colorspace *ds;
 	fz_separations *dseps;
 	int dst_n;
+    // 源色彩空间
 	fz_colorspace *ss;
 	fz_colorspace *ss_via;
 	void *opaque;

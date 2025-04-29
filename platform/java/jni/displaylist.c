@@ -61,6 +61,7 @@ FUN(DisplayList_run)(JNIEnv *env, jobject self, jobject jdev, jobject jctm, jobj
 	else
 		rect = fz_infinite_rect;
 
+    // 获取本地NativeDeviceInfo对象
     // 锁定Bitmap 像素数据
     // info,封装了Bitmap对象中的像素数据,使 info->pixmap->samples 指向Bitmap的像素数据
     // dev 内部持有 info

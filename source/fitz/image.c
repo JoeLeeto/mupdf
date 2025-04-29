@@ -29,6 +29,8 @@
 #include <string.h>
 #include <math.h>
 #include <assert.h>
+#include <android/log.h>
+#include "stack_util.h"
 
 /* TODO: here or public? */
 static int
@@ -45,6 +47,7 @@ fz_key_storable_needs_reaping(fz_context *ctx, const fz_key_storable *ks)
 struct fz_compressed_image
 {
 	fz_image super;
+    // 内容流中被压缩的图片数据
 	fz_compressed_buffer *buffer;
 };
 
@@ -277,6 +280,7 @@ fz_unblend_masked_tile(fz_context *ctx, fz_pixmap *tile, fz_image *image, const 
 		subarea.y1 = tile->h;
 	}
 
+    // 获取蒙层
 	mask = fz_get_pixmap_from_image(ctx, image->mask, &subarea, NULL, NULL, NULL);
 	s = mask->samples;
 	/* RJW: Urgh, bit of nastiness here. fz_pixmap_from_image will either return
@@ -292,6 +296,7 @@ fz_unblend_masked_tile(fz_context *ctx, fz_pixmap *tile, fz_image *image, const 
 	sstride = mask->stride - tile->w * (size_t)mask->n;
 	h = tile->h;
 
+    // 混合蒙层
 	if (tile->w != 0)
 	{
 		while (h--)
@@ -598,10 +603,26 @@ subsample_stream(fz_context *ctx, fz_stream *src, int w, int h, int n, int l2ext
 /* l2factor is the amount of subsampling that the decoder is going to be
  * doing for us already. (So for JPEG 0,1,2,3 corresponding to 1, 2, 4,
  * 8. For other formats, probably 0.). l2extra is the additional amount
- * of subsampling we should perform here. */
+ * of subsampling we should perform here.
+ * */
+/**
+
+ 从流中解码出一张图片
+ l2factor是解码器已经为我们做的子采样量。（因此，对于JPEG 0,1,2,3，对应于1,2,4,8。对于其他格式，可能为0。）。
+ l2extra是我们在这里应该执行的额外子采样量。
+ * @param ctx
+ * @param stm
+ * @param cimg 为内容流的图片数据，解析pdf指令时创建的
+ * @param subarea
+ * @param indexed
+ * @param l2factor 已经做了的缩放量
+ * @param l2extra 剩下还需要做的缩放量
+ * @return
+ */
 fz_pixmap *
 fz_decomp_image_from_stream(fz_context *ctx, fz_stream *stm, fz_compressed_image *cimg, fz_irect *subarea, int indexed, int l2factor, int *l2extra)
 {
+    // 压缩的图片数据
 	fz_image *image = &cimg->super;
 	fz_pixmap *tile = NULL;
 	size_t stride, len, i;
@@ -615,9 +636,17 @@ fz_decomp_image_from_stream(fz_context *ctx, fz_stream *stm, fz_compressed_image
 	fz_stream *l2stream = NULL;
 	fz_stream *unpstream = NULL;
 
-	if (matte)
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_decomp_image_from_stream,src w = %d,h = %d",
+                        w,h);
+
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_decomp_image_from_stream,matte = %d",
+                        matte);
+
+	// 有蒙版，不能缩放
+    if (matte)
 	{
 		/* Can't do l2factor decoding */
+        // 蒙层必须 与 图片一样大
 		if (image->w != image->mask->w || image->h != image->mask->h)
 		{
 			fz_warn(ctx, "mask must be of same size as image for /Matte");
@@ -637,6 +666,7 @@ fz_decomp_image_from_stream(fz_context *ctx, fz_stream *stm, fz_compressed_image
 			h = (subarea->y1 - subarea->y0);
 		}
 	}
+    // 缩放
 	w = (w + f - 1) >> l2factor;
 	h = (h + f - 1) >> l2factor;
 
@@ -655,15 +685,26 @@ fz_decomp_image_from_stream(fz_context *ctx, fz_stream *stm, fz_compressed_image
 		if (subarea)
 			read_stream = sstream = subarea_stream(ctx, stm, image, subarea, l2factor);
 		if (image->bpc != 8 || image->use_colorkey)
+            // 解压缩，创建新的流(内部读函数设置为 unpack_next)，并未真正解压缩
 			read_stream = unpstream = fz_unpack_stream(ctx, read_stream, image->bpc, w, h, image->n, indexed, image->use_colorkey, 0);
-		if (l2extra && *l2extra && !indexed)
+
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_decomp_image_from_stream,l2factor = %d,indexed = %d, l2extra = %p",
+                            l2factor,indexed,l2extra);
+        // 处理剩下的缩放量
+        if (l2extra && *l2extra && !indexed)
 		{
+            __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_decomp_image_from_stream,l2factor = %d,l2extra = %d",
+                                l2factor,*l2extra);
 			read_stream = l2stream = subsample_stream(ctx, read_stream, w, h, image->n + image->use_colorkey, *l2extra);
 			w = (w + (1<<*l2extra) - 1)>>*l2extra;
 			h = (h + (1<<*l2extra) - 1)>>*l2extra;
+            // 处理完放缩后，置0，避免重复操作
 			*l2extra = 0;
 		}
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_decomp_image_from_stream,scaled w = %d,h = %d",
+                            w,h);
 
+        // 开辟图片像素内存，并开辟了samples像素内存
 		tile = fz_new_pixmap(ctx, image->colorspace, w, h, NULL, alpha);
 		if (image->interpolate & FZ_PIXMAP_FLAG_INTERPOLATE)
 			tile->flags |= FZ_PIXMAP_FLAG_INTERPOLATE;
@@ -673,7 +714,13 @@ fz_decomp_image_from_stream(fz_context *ctx, fz_stream *stm, fz_compressed_image
 		samples = tile->samples;
 		stride = tile->stride;
 
+        // 读取像素数据到内存中samples，
+        // 真正图片解压缩/解码，读取的过程，就是调用 unpack_next /next_dctd 解压缩/解码
 		len = fz_read(ctx, read_stream, samples, h * stride);
+
+
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_decomp_image_from_stream,len = %d,stride * h = %d",
+                            len,stride * h);
 
 		/* Pad truncated images */
 		if (len < stride * h)
@@ -696,6 +743,9 @@ fz_decomp_image_from_stream(fz_context *ctx, fz_stream *stm, fz_compressed_image
 		if (image->use_colorkey && !image->mask)
 			fz_mask_color_key(ctx, tile, image->n, image->bpc, image->colorkey, indexed);
 
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_decomp_image_from_stream,indexed = %d,use_decode = %d",
+                            indexed,image->use_decode);
+        // 一般为0
 		if (indexed)
 		{
 			fz_pixmap *conv;
@@ -704,12 +754,14 @@ fz_decomp_image_from_stream(fz_context *ctx, fz_stream *stm, fz_compressed_image
 			fz_drop_pixmap(ctx, tile);
 			tile = conv;
 		}
+        // 一般为0，即pdf保存的就是位图，不用解码
 		else if (image->use_decode)
 		{
 			fz_decode_tile(ctx, tile, image->decode);
 		}
 
 		/* pre-blended matte color */
+        // 继续解码蒙层
 		if (matte)
 			fz_unblend_masked_tile(ctx, tile, image, subarea);
 	}
@@ -761,6 +813,16 @@ drop_pixmap_image(fz_context *ctx, fz_image *image_)
 	fz_drop_pixmap(ctx, image->tile);
 }
 
+/**
+ *
+ * @param ctx
+ * @param image_
+ * @param subarea
+ * @param w
+ * @param h
+ * @param l2factor
+ * @return
+ */
 static fz_pixmap *
 compressed_image_get_pixmap(fz_context *ctx, fz_image *image_, fz_irect *subarea, int w, int h, int *l2factor)
 {
@@ -772,44 +834,62 @@ compressed_image_get_pixmap(fz_context *ctx, fz_image *image_, fz_irect *subarea
 	int can_sub = 0;
 	int local_l2factor;
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap,use_colorkey = %d,mask = %p",
+                        image->super.use_colorkey,image->super.mask);
+
 	/* If we are using matte, then the decode code requires both image and tile sizes
 	 * to match. The simplest way to ensure this is to do no native l2factor decoding.
 	 */
+    // 有mask不缩放,则图片不缩放
+    // 优化点: 不去加载mask，允许图片缩放
 	if (image->super.use_colorkey && image->super.mask)
 	{
 		local_l2factor = 0;
 		l2factor = &local_l2factor;
 	}
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap,type = %d",
+                        image->buffer->params.type);
+
 	/* We need to make a new one. */
 	/* First check for ones that we can't decode using streams */
+    // 图片格式
 	switch (image->buffer->params.type)
 	{
 	case FZ_IMAGE_PNG:
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap type = FZ_IMAGE_PNG");
 		tile = fz_load_png(ctx, image->buffer->buffer->data, image->buffer->buffer->len);
 		break;
 	case FZ_IMAGE_GIF:
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap type = FZ_IMAGE_GIF");
 		tile = fz_load_gif(ctx, image->buffer->buffer->data, image->buffer->buffer->len);
 		break;
 	case FZ_IMAGE_BMP:
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap type = FZ_IMAGE_BMP");
 		tile = fz_load_bmp(ctx, image->buffer->buffer->data, image->buffer->buffer->len);
 		break;
 	case FZ_IMAGE_TIFF:
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap type = FZ_IMAGE_TIFF");
 		tile = fz_load_tiff(ctx, image->buffer->buffer->data, image->buffer->buffer->len);
 		break;
 	case FZ_IMAGE_PNM:
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap type = FZ_IMAGE_PNM");
 		tile = fz_load_pnm(ctx, image->buffer->buffer->data, image->buffer->buffer->len);
 		break;
 	case FZ_IMAGE_JXR:
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap type = FZ_IMAGE_JXR");
 		tile = fz_load_jxr(ctx, image->buffer->buffer->data, image->buffer->buffer->len);
 		break;
 	case FZ_IMAGE_JPX:
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap type = FZ_IMAGE_JPX");
 		tile = fz_load_jpx(ctx, image->buffer->buffer->data, image->buffer->buffer->len, image->super.colorspace);
 		break;
 	case FZ_IMAGE_PSD:
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap type = FZ_IMAGE_PSD");
 		tile = fz_load_psd(ctx, image->buffer->buffer->data, image->buffer->buffer->len);
 		break;
 	case FZ_IMAGE_JPEG:
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap type = FZ_IMAGE_JPEG");
 		/* Scan JPEG stream and patch missing height values in header */
 		{
 			unsigned char *s = image->buffer->buffer->data;
@@ -828,15 +908,23 @@ compressed_image_get_pixmap(fz_context *ctx, fz_image *image_, fz_irect *subarea
 		}
 		/* fall through */
 
+        // FZ_IMAGE_FLATE、FZ_IMAGE_JPEG(没有break) 都会走到这
 	default:
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap type = default");
 		native_l2factor = l2factor ? *l2factor : 0;
+        // 打开解码流、缩放，初始化解码器，并注册相关函数，未真正执行解码
+        //  缩放: 内部会减去已经做了的缩放量，剩下还需做的缩放量
+        // 打开jpeg读取流
+        // 流读取函数指向jpeg解码函数 next_dctd
 		stm = fz_open_image_decomp_stream_from_buffer(ctx, image->buffer, l2factor);
 		fz_try(ctx)
 		{
 			if (l2factor)
+                // native_l2factor，保存已经做了的缩放量
 				native_l2factor -= *l2factor;
 			indexed = fz_colorspace_is_indexed(ctx, image->super.colorspace);
 			can_sub = 1;
+            // 从内容流中解压缩出位图，真正解码
 			tile = fz_decomp_image_from_stream(ctx, stm, image, subarea, indexed, native_l2factor, l2factor);
 		}
 		fz_always(ctx)
@@ -932,6 +1020,16 @@ fz_find_image_tile(fz_context *ctx, fz_image *image, fz_image_key *key, fz_matri
 	return NULL;
 }
 
+/**
+ * 从内容流中 获取 一张位图
+ * @param ctx
+ * @param image 内容流中的图片数据, 未解压缩、未解码的
+ * @param subarea 获取图片的某一块区域，为NULL，则获取整个图片区域
+ * @param ctm 上层传入的转换矩阵，如:根据显示控件大小，缩放page至对应尺寸；对page的转换，最终会实施到page内容上(图片、文字)
+ * @param dw
+ * @param dh
+ * @return
+ */
 fz_pixmap *
 fz_get_pixmap_from_image(fz_context *ctx, fz_image *image, const fz_irect *subarea, fz_matrix *ctm, int *dw, int *dh)
 {
@@ -947,7 +1045,10 @@ fz_get_pixmap_from_image(fz_context *ctx, fz_image *image, const fz_irect *subar
 	if (!image)
 		return NULL;
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_get_pixmap_from_image,ctm = %p",
+                        ctm);
 	/* Figure out the extent. */
+    // 蒙层不能缩放，获取蒙层时，转换矩阵为NULL
 	if (ctm)
 	{
 		w = sqrtf(ctm->a * ctm->a + ctm->b * ctm->b);
@@ -957,30 +1058,56 @@ fz_get_pixmap_from_image(fz_context *ctx, fz_image *image, const fz_irect *subar
 	{
 		w = image->w;
 		h = image->h;
-	}
 
+        /* ctm为NULL调用栈
+         0   0x6e383a6de8 capture_backtrace (relative addr: 0x557de8)
+         1   0x6e383a8b40 fz_get_pixmap_from_image (relative addr: 0x559b40)
+         2   0x6e383a8598   fz_unblend_masked_tile (relative addr: 0x559598)
+         3   0x6e383a77b0 fz_decomp_image_from_stream (relative addr: 0x5587b0)
+         4   0x6e383aa704   compressed_image_get_pixmap (relative addr: 0x55b704)
+         5   0x6e383a8fb8 fz_get_pixmap_from_image (relative addr: 0x559fb8)
+         6   0x6e3834b2b4   fz_draw_fill_image (relative addr: 0x4fc2b4)
+         7   0x6e3833f194 fz_fill_image (relative addr: 0x4f0194)
+         8   0x6e383be6bc fz_run_display_list (relative addr: 0x56f6bc)
+         9   0x6e382ee2e0 Java_com_artifex_mupdf_fitz_DisplayList_run (relative addr: 0x49f2e0)
+         * */
+	}
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_get_pixmap_from_image,w = %d,image->w = %d,h = %d,image->h = %d",
+                        w,image->w,h,image->h);
+
+
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_get_pixmap_from_image,scalable = %d",
+                        image->scalable);
+    // 一般为0, 优化点，创建时，可设置为1, 可缩放、且大图不缓存，节约内存】】】
 	if (image->scalable)
 	{
 		/* If the image is scalable, we always want to re-render and never cache. */
+        // 如果图像是可缩放的，我们总是想重新渲染，从不缓存
 		fz_irect subarea_copy;
 		if (subarea)
 			subarea_copy = *subarea;
 		l2factor_remaining = 0;
 		if (dw) *dw = w;
 		if (dh) *dh = h;
+        // 从内容流中获取位图，指向 compressed_image_get_pixmap 函数
 		return image->get_pixmap(ctx, image, subarea ? &subarea_copy : NULL, image->w, image->h, &l2factor_remaining);
 	}
 
 	/* Clamp requested image size, since we never want to magnify images here. */
+    // 不放大图片
 	if (w > image->w)
 		w = image->w;
 	if (h > image->h)
 		h = image->h;
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_get_pixmap_from_image,decoded = %d",
+                        image->decoded);
+    // 一般为0
 	if (image->decoded)
 	{
 		/* If the image is already decoded, then we can't offer a subarea,
 		 * or l2factor, and we don't want to cache. */
+        // 如果图像已经解码，那么我们就不能提供子区域或l2factor，也不想缓存。
 		l2factor_remaining = 0;
 		if (dw) *dw = w;
 		if (dh) *dh = h;
@@ -997,8 +1124,11 @@ fz_get_pixmap_from_image(fz_context *ctx, fz_image *image, const fz_irect *subar
 		while (image->w>>(l2factor+1) >= w+2 && image->h>>(l2factor+1) >= h+2 && l2factor < 6)
 			l2factor++;
 	}
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_get_pixmap_from_image,l2factor = %d",
+                        l2factor);
 
 	/* First, look through the store for existing tiles */
+    // 查找缓存
 	if (subarea)
 	{
 		fz_compute_image_key(ctx, image, ctm, &key, subarea, l2factor, &w, &h, dw, dh);
@@ -1008,17 +1138,21 @@ fz_get_pixmap_from_image(fz_context *ctx, fz_image *image, const fz_irect *subar
 	}
 
 	/* No subarea given, or no tile for subarea found; try entire image */
+    // 未给出子区域，或未找到子区域的瓷砖；尝试整个图像
 	fz_compute_image_key(ctx, image, ctm, &key, NULL, l2factor, &w, &h, dw, dh);
 	tile = fz_find_image_tile(ctx, image, &key, ctm);
 	if (tile)
 		return tile;
 
 	/* Neither subarea nor full image tile found; prepare the subarea key again */
+    // 未找到子区域或完整图像块；重新准备缓存key
 	if (subarea)
 		fz_compute_image_key(ctx, image, ctm, &key, subarea, l2factor, &w, &h, dw, dh);
 
 	/* We'll have to decode the image; request the correct amount of downscaling. */
+    // 我们必须解码图像；请求正确的缩减量。
 	l2factor_remaining = l2factor;
+    // 指向 compressed_image_get_pixmap 函数
 	tile = image->get_pixmap(ctx, image, &key.rect, w, h, &l2factor_remaining);
 
 	/* Update the ctm to allow for subareas. */
@@ -1049,7 +1183,8 @@ fz_get_pixmap_from_image(fz_context *ctx, fz_image *image, const fz_irect *subar
 		keyp->l2factor = l2factor;
 		keyp->rect = key.rect;
 
-		existing_tile = fz_store_item(ctx, keyp, tile, fz_pixmap_size(ctx, tile), &fz_image_store_type);
+		// 缓存起来
+        existing_tile = fz_store_item(ctx, keyp, tile, fz_pixmap_size(ctx, tile), &fz_image_store_type);
 		if (existing_tile)
 		{
 			/* We already have a tile. This must have been produced by a
@@ -1195,6 +1330,23 @@ compressed_image_get_size(fz_context *ctx, fz_image *image)
 	return sizeof(fz_pixmap_image) + (im->buffer && im->buffer->buffer ? im->buffer->buffer->cap : 0);
 }
 
+/**
+ *
+ * @param ctx
+ * @param w 图片宽高
+ * @param h
+ * @param bpc
+ * @param colorspace
+ * @param xres
+ * @param yres
+ * @param interpolate
+ * @param imagemask
+ * @param decode
+ * @param colorkey
+ * @param buffer
+ * @param mask
+ * @return
+ */
 fz_image *
 fz_new_image_from_compressed_buffer(fz_context *ctx, int w, int h,
 	int bpc, fz_colorspace *colorspace,
@@ -1212,6 +1364,7 @@ fz_new_image_from_compressed_buffer(fz_context *ctx, int w, int h,
 					compressed_image_get_pixmap,
 					compressed_image_get_size,
 					drop_compressed_image);
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_new_image_from_compressed_buffer");
 		image->buffer = buffer;
 	}
 	fz_catch(ctx)
@@ -1631,6 +1784,7 @@ fz_image *fz_new_image_from_display_list(fz_context *ctx, float w, float h, fz_d
 				display_list_image_get_size,
 				drop_display_list_image);
 	image->super.scalable = 1;
+    // 缩放矩阵
 	image->transform = fz_scale(1 / w, 1 / h);
 	image->list = fz_keep_display_list(ctx, list);
 

@@ -50,6 +50,7 @@ enum {
 };
 
 typedef struct {
+    // 图片裁剪区
 	fz_irect scissor;
     // Bitmap像素数据
 	fz_pixmap *dest;
@@ -75,10 +76,15 @@ typedef struct fz_draw_device
 	int flags;
 	int resolve_spots;
 	int overprint_possible;
+    // 栈顶
 	int top;
 	fz_scale_cache *cache_x;
 	fz_scale_cache *cache_y;
-    // dest字段 封装了Bitmap像素数据
+    // 图层栈，每新增一个绘制图层(如：fz_draw_clip_path、fz_draw_text.....)就会开辟samples像素数据内存，并入栈
+    // 退栈(图层绘制完，如：fz_draw_end_tile、fz_draw_pop_clip一个绘制操作结束、fz_draw_close_device(所有内容绘制完成).....)的时候，
+    //     会将像素内容绘制到下一个栈顶元素，并释放samples内存
+    // dest字段 封装了本地像素数据
+    //      栈底第一个元素就是Java层的Bitmap像素，最终都会绘制到Java层的Bitmap，然后显示出来
 	fz_draw_state *stack;
 	int stack_cap;
 	fz_draw_state init_stack[STACK_SIZE];
@@ -1797,6 +1803,15 @@ find_src_area_required(fz_matrix local_ctm, fz_image *image, fz_irect clip)
 	return src_area;
 }
 
+/**
+ * 渲染一张图片
+ * @param ctx
+ * @param devp
+ * @param image 内容流中的图片
+ * @param in_ctm 上层传入的转换矩阵，如:根据显示控件大小，缩放page至对应尺寸；对page的转换，最终会实施到page内容上(图片、文字)
+ * @param alpha
+ * @param color_params
+ */
 static void
 fz_draw_fill_image(fz_context *ctx, fz_device *devp, fz_image *image, fz_matrix in_ctm, float alpha, fz_color_params color_params)
 {
@@ -1805,6 +1820,7 @@ fz_draw_fill_image(fz_context *ctx, fz_device *devp, fz_image *image, fz_matrix 
 	fz_pixmap *pixmap;
 	int after;
 	int dx, dy;
+    // 获取栈顶元素
 	fz_draw_state *state = &dev->stack[dev->top];
 	fz_colorspace *model;
 	fz_irect clip;
@@ -1820,6 +1836,7 @@ fz_draw_fill_image(fz_context *ctx, fz_device *devp, fz_image *image, fz_matrix 
 		state = push_group_for_separations(ctx, dev, color_params, dev->default_cs);
 	model = state->dest->colorspace;
 
+    // 计算矩形交集，得到裁剪矩形
 	clip = fz_intersect_irect(fz_pixmap_bbox(ctx, state->dest), state->scissor);
 
 	if (image->w == 0 || image->h == 0 || fz_is_empty_irect(clip))
@@ -1831,10 +1848,13 @@ fz_draw_fill_image(fz_context *ctx, fz_device *devp, fz_image *image, fz_matrix 
 	if (!(dev->flags & FZ_DRAWDEV_FLAGS_TYPE3))
 		local_ctm = fz_gridfit_matrix(devp->flags & FZ_DEVFLAG_GRIDFIT_AS_TILED, local_ctm);
 
+    // 最终需要的图片区域
 	src_area = find_src_area_required(local_ctm, image, clip);
 	if (fz_is_empty_irect(src_area))
 		return;
 
+    // image 为内容流的图片数据，解析pdf指令时创建的
+    //  将image的内容保存到新开辟的pixmap->samples中
 	pixmap = fz_get_pixmap_from_image(ctx, image, &src_area, &local_ctm, &dx, &dy);
 	src_cs = fz_default_colorspace(ctx, dev->default_cs, pixmap->colorspace);
 
@@ -1903,12 +1923,15 @@ fz_draw_fill_image(fz_context *ctx, fz_device *devp, fz_image *image, fz_matrix 
 				pixmap = convert_pixmap_for_painting(ctx, pixmap, model, src_cs, state->dest, color_params, dev, &eop);
 		}
 
-		fz_paint_image(ctx, state->dest, &state->scissor, state->shape, state->group_alpha, pixmap, local_ctm, alpha * 255, !(devp->hints & FZ_DONT_INTERPOLATE_IMAGES), eop);
+		// 绘制pixmap内容到 栈顶
+        // 函数实现： fz_paint_image_imp
+        fz_paint_image(ctx, state->dest, &state->scissor, state->shape, state->group_alpha, pixmap, local_ctm, alpha * 255, !(devp->hints & FZ_DONT_INTERPOLATE_IMAGES), eop);
 
 		if (state->blendmode & FZ_BLEND_KNOCKOUT && alpha != 1)
 			fz_knockout_end(ctx, dev);
 	}
 	fz_always(ctx)
+    // 释放临时像素内存pixmap
 		fz_drop_pixmap(ctx, pixmap);
 	fz_catch(ctx)
 		fz_rethrow(ctx);
@@ -3022,16 +3045,19 @@ fz_draw_close_device(fz_context *ctx, fz_device *devp)
 
 	if (dev->resolve_spots && dev->top)
 	{
+        // 退栈
 		fz_draw_state *state = &dev->stack[--dev->top];
 		fz_try(ctx)
 		{
-			fz_copy_pixmap_area_converting_seps(ctx, state[1].dest, state[0].dest, dev->proof_cs, fz_default_color_params, dev->default_cs);
+			// 复制像素到state[0].dest(当前的栈顶元素，Java层的Bitmap像素)，如果色彩空间不一样，则要转换
+            fz_copy_pixmap_area_converting_seps(ctx, state[1].dest, state[0].dest, dev->proof_cs, fz_default_color_params, dev->default_cs);
 			assert(state[1].mask == NULL);
 			assert(state[1].shape == NULL);
 			assert(state[1].group_alpha == NULL);
 		}
 		fz_always(ctx)
 		{
+            // 释放退栈的像素内存
 			fz_drop_pixmap(ctx, state[1].dest);
 			state[1].dest = NULL;
 		}
@@ -3122,7 +3148,7 @@ new_draw_device(fz_context *ctx, fz_matrix transform, fz_pixmap *dest, const fz_
 	dev->top = 0;
 	dev->stack = &dev->init_stack[0];
 	dev->stack_cap = STACK_SIZE;
-    // dest字段 封装了Bitmap像素数据
+    // dest字段 封装了本地像素数据
 	dev->stack[0].dest = dest;
 	dev->stack[0].shape = NULL;
 	dev->stack[0].group_alpha = NULL;

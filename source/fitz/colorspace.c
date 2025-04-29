@@ -930,18 +930,29 @@ static void indexed_via_separation_via_base(fz_context *ctx, fz_color_converter 
 	int i, k;
 
 	/* First map through the index. */
+    // indexed 色彩空间 映射
 	i = src[0] * 255;
 	i = fz_clampi(i, 0, high);
 	for (k = 0; k < n; ++k)
 		mid[k] = lookup[i * n + k] / 255.0f;
 
 	/* Then map through the separation. */
+    // Seperation 色彩空间 映射
 	ssep->u.separation.eval(ctx, ssep->u.separation.tint, mid, ssep->n, base, ssep->u.separation.base->n);
 
 	/* Then convert in the base. */
 	cc->convert_via(ctx, cc, base, dst);
 }
 
+/**
+ * 设置色彩空间转换函数
+ * @param ctx
+ * @param cc out，封装色彩空间转换函数
+ * @param ss
+ * @param ds
+ * @param is
+ * @param params
+ */
 static void
 fz_init_process_color_converter(fz_context *ctx, fz_color_converter *cc, fz_colorspace *ss, fz_colorspace *ds, fz_colorspace *is, fz_color_params params)
 {
@@ -965,6 +976,7 @@ fz_init_process_color_converter(fz_context *ctx, fz_color_converter *cc, fz_colo
 		{
 			if (ds->type == FZ_COLORSPACE_CMYK)
 			{
+                // 根据源色彩空间类型、目标色彩空间类型，返回对应的转换函数
 				cc->convert = fz_lookup_fast_color_converter(ctx, ss, ds);
 				return;
 			}
@@ -972,6 +984,7 @@ fz_init_process_color_converter(fz_context *ctx, fz_color_converter *cc, fz_colo
 
 		fz_try(ctx)
 		{
+            // icc色彩空间转换
 			cc->link = fz_find_icc_link(ctx, ss, 0, ds, 0, is, params, 1, 0, 0);
 			cc->convert = fz_icc_transform_color;
 		}
@@ -1007,15 +1020,19 @@ fz_find_color_converter(fz_context *ctx, fz_color_converter *cc, fz_colorspace *
 	if (ds->type == FZ_COLORSPACE_SEPARATION)
 		fz_throw(ctx, FZ_ERROR_ARGUMENT, "Cannot convert into Separation colorspace.");
 
+    // Indexed色彩空间
 	if (ss->type == FZ_COLORSPACE_INDEXED)
 	{
+        // Seperation色彩空间
 		if (ss->u.indexed.base->type == FZ_COLORSPACE_SEPARATION)
 		{
 			cc->ss = ss->u.indexed.base->u.separation.base;
 			cc->ss_via = ss;
+            // 查找色彩空间转换函数,保存在cc->convert中
 			fz_init_process_color_converter(ctx, cc, cc->ss, ds, is, params);
 			cc->convert_via = cc->convert;
-			cc->convert = indexed_via_separation_via_base;
+			//
+            cc->convert = indexed_via_separation_via_base;
 		}
 		else
 		{

@@ -30,6 +30,7 @@
 #include <string.h>
 #include <math.h>
 #include <float.h>
+#include <android/log.h>
 
 fz_pixmap *
 fz_keep_pixmap(fz_context *ctx, fz_pixmap *pix)
@@ -106,6 +107,8 @@ fz_new_pixmap_with_data(fz_context *ctx, fz_colorspace *colorspace, int w, int h
 		{
 			if ((size_t)pix->stride > SIZE_MAX / (size_t)pix->h)
 				fz_throw(ctx, FZ_ERROR_LIMIT, "Overly large image");
+            __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_new_pixmap_with_data,w = %d,h = %d,stride = %td", pix->w,pix->h,pix->stride);
+            // 开辟像素数据内容
 			pix->samples = Memento_label(fz_malloc(ctx, pix->h * pix->stride), "pixmap_data");
 		}
 		fz_catch(ctx)
@@ -128,10 +131,13 @@ fz_new_pixmap(fz_context *ctx, fz_colorspace *colorspace, int w, int h, fz_separ
 	int s = fz_count_active_separations(ctx, seps);
 	int n;
 	if (!colorspace && s == 0) alpha = 1;
+    // 每个像素占用字节数
 	n = fz_colorspace_n(ctx, colorspace) + s + alpha;
 	if (w > INT_MAX / n)
 		fz_throw(ctx, FZ_ERROR_LIMIT, "Overly wide image");
 	stride = n * w;
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_new_pixmap,w = %d,h = %d,s = %d,n = %d",
+                        w,h,s,n);
 	return fz_new_pixmap_with_data(ctx, colorspace, w, h, seps, alpha, stride, NULL);
 }
 

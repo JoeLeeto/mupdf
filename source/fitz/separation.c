@@ -322,6 +322,16 @@ fz_clone_pixmap_area_with_different_seps(fz_context *ctx, fz_pixmap *src, const 
 	return pix;
 }
 
+/**
+ * 复制像素，如果色彩空间不一样，则要转换
+ * @param ctx
+ * @param src
+ * @param dst
+ * @param prf
+ * @param color_params
+ * @param default_cs
+ * @return
+ */
 fz_pixmap *
 fz_copy_pixmap_area_converting_seps(fz_context *ctx, fz_pixmap *src, fz_pixmap *dst, fz_colorspace *prf, fz_color_params color_params, fz_default_colorspaces *default_cs)
 {
@@ -361,11 +371,13 @@ fz_copy_pixmap_area_converting_seps(fz_context *ctx, fz_pixmap *src, fz_pixmap *
 		fz_throw(ctx, FZ_ERROR_ARGUMENT, "Cannot convert pixmap where dst is not within src!");
 
 	/* Process colorants (and alpha) first */
+    // 色彩空间相同，直接拷贝，否则像素颜色值要进行色彩空间转换
 	if (dst->colorspace == src->colorspace && proof_cs == NULL && dst->s == 0 && src->s == 0)
 	{
 		/* Simple copy - no spots to worry about. */
 		unsigned char *dd = ddata;
 		const unsigned char *sd = sdata;
+        // 遍历宽高
 		for (y = dh; y > 0; y--)
 		{
 			for (x = dw; x > 0; x--)
@@ -381,6 +393,7 @@ fz_copy_pixmap_area_converting_seps(fz_context *ctx, fz_pixmap *src, fz_pixmap *
 			sd += sstride;
 		}
 	}
+    // 源色彩空间 是 deviceN色彩空间
 	else if (src_is_device_n)
 	{
 		fz_color_converter cc;
@@ -439,8 +452,10 @@ fz_copy_pixmap_area_converting_seps(fz_context *ctx, fz_pixmap *src, fz_pixmap *
 		}
 
 		/* Now map the colorants down. */
+        // 现在把着色剂标下来
 		n = fz_colorspace_n(ctx, src->colorspace);
 
+        // 设置色彩空间转换函数到cc中
 		fz_find_color_converter(ctx, &cc, src->colorspace, dst->colorspace, NULL, proof_cs, color_params);
 
 		fz_try(ctx)
@@ -448,6 +463,7 @@ fz_copy_pixmap_area_converting_seps(fz_context *ctx, fz_pixmap *src, fz_pixmap *
 			unmapped = 0;
 			for (i = 0; i < n; i++)
 			{
+                // 当前像素的颜色分度名
 				const char *name = fz_colorspace_colorant(ctx, src->colorspace, i);
 
 				mapped[i] = 1;
@@ -637,6 +653,9 @@ fz_copy_pixmap_area_converting_seps(fz_context *ctx, fz_pixmap *src, fz_pixmap *
 /* If space is subtractive then treat spots like Adobe does in Photoshop.
  * Which is to just use an equivalent CMYK value.  If we are in an additive
  * color space we will need to convert on a pixel-by-pixel basis.
+
+ 如果色彩空间是减色的，那么就像Adobe在Photoshop中一样处理斑点。也就是说，只使用等效的CMYK值。
+ 如果我们处于加色空间，我们需要逐像素转换。
  */
 				float convert[FZ_MAX_COLORS];
 				float colors[FZ_MAX_COLORS];
@@ -653,6 +672,7 @@ fz_copy_pixmap_area_converting_seps(fz_context *ctx, fz_pixmap *src, fz_pixmap *
 
 						memset(colors, 0, sizeof(float) * n);
 						colors[i] = 1;
+                        // 调用色彩空间转换函数
 						cc.convert(ctx, &cc, colors, convert);
 
 						if (sa)

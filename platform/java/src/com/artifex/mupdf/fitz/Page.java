@@ -53,6 +53,10 @@ public class Page
 		return getBoundsNative(box);
 	}
 
+	/**
+	 * page范围
+	 * @return
+	 */
 	public Rect getBounds() {
 		return getBoundsNative(Page.CROP_BOX);
 	}

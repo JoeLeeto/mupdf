@@ -77,6 +77,7 @@ pdf_load_image_imp(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *di
 	if (pdf_is_jpx_image(ctx, dict))
 		return pdf_load_jpx_imp(ctx, doc, rdb, dict, cstm, forcemask);
 
+    // 获取图片对象的宽高
 	w = pdf_to_int(ctx, pdf_dict_geta(ctx, dict, PDF_NAME(Width), PDF_NAME(W)));
 	h = pdf_to_int(ctx, pdf_dict_geta(ctx, dict, PDF_NAME(Height), PDF_NAME(H)));
 	bpc = pdf_to_int(ctx, pdf_dict_geta(ctx, dict, PDF_NAME(BitsPerComponent), PDF_NAME(BPC)));
@@ -200,7 +201,9 @@ pdf_load_image_imp(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *di
 			worst_case = (worst_case * bpc + 7) >> 3;
 			if (colorspace)
 				worst_case *= colorspace->n;
+            // 加载图片数据(未解压缩、未解码的，即读取内容流中的数据)
 			buffer = pdf_load_compressed_stream(ctx, doc, pdf_to_num(ctx, dict), worst_case);
+            // 创建fz_image，并注册相关函数 compressed_image_get_pixmap
 			image = fz_new_image_from_compressed_buffer(ctx, w, h, bpc, colorspace, 96, 96, interpolate, imagemask, decode, use_colorkey ? colorkey : NULL, buffer, mask);
 		}
 		else

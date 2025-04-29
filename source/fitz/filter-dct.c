@@ -196,6 +196,13 @@ static void invert_cmyk(unsigned char *p, int n)
 		p[i] = 255 - p[i];
 }
 
+/**
+ * jpeg解码函数
+ * @param ctx
+ * @param stm
+ * @param max
+ * @return
+ */
 static int
 next_dctd(fz_context *ctx, fz_stream *stm, size_t max)
 {
@@ -349,6 +356,16 @@ close_dctd(fz_context *ctx, void *state_)
 	fz_free(ctx, state);
 }
 
+/**
+ * 打开jpeg读取流
+ * @param ctx
+ * @param chain
+ * @param color_transform
+ * @param invert_cmyk
+ * @param l2factor
+ * @param jpegtables
+ * @return
+ */
 fz_stream *
 fz_open_dctd(fz_context *ctx, fz_stream *chain, int color_transform, int invert_cmyk, int l2factor, fz_stream *jpegtables)
 {
@@ -358,6 +375,7 @@ fz_open_dctd(fz_context *ctx, fz_stream *chain, int color_transform, int invert_
 	state->ctx = ctx;
 
 	fz_try(ctx)
+    // 初始化解码器
 		fz_dct_mem_init(cinfo, state);
 	fz_catch(ctx)
 	{
@@ -379,5 +397,6 @@ fz_open_dctd(fz_context *ctx, fz_stream *chain, int color_transform, int invert_
 	cinfo->err->output_message = output_message_dct;
 	cinfo->err->error_exit = error_exit_dct;
 
+    // 新建流返回，流读取函数指向jpeg解码函数 next_dctd
 	return fz_new_stream(ctx, state, next_dctd, close_dctd);
 }

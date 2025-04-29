@@ -28,7 +28,7 @@ public class NativeDevice extends Device
 		Context.init();
 	}
 
-	// 对于本地 NativeDeviceInfo 对象,封装的Java层的Bitmap对象的像素数据
+	// 对应本地NativeDeviceInfo 对象，object字段指向Java层的Bitmap对象，pixmap字段本地开辟的像素内存空间
 	private long nativeInfo;
 	// Java层的Bitmap对象
 	private Object nativeResource;

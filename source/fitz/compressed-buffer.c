@@ -53,6 +53,13 @@ fz_new_compressed_buffer(fz_context *ctx)
 	return cbuf;
 }
 
+/**
+ * 解码、缩放，初始化解码器，并注册相关函数，未真正执行解码
+ * @param ctx
+ * @param buffer
+ * @param l2factor
+ * @return
+ */
 fz_stream *
 fz_open_image_decomp_stream_from_buffer(fz_context *ctx, fz_compressed_buffer *buffer, int *l2factor)
 {
@@ -68,6 +75,14 @@ fz_open_image_decomp_stream_from_buffer(fz_context *ctx, fz_compressed_buffer *b
 	return head;
 }
 
+/**
+ * 解码、缩放，初始化解码器，并注册相关函数，未真正执行解码
+ * @param ctx
+ * @param tail
+ * @param params
+ * @param l2factor 缩放系数
+ * @return
+ */
 fz_stream *
 fz_open_image_decomp_stream(fz_context *ctx, fz_stream *tail, fz_compression_params *params, int *l2factor)
 {
@@ -99,10 +114,14 @@ fz_open_image_decomp_stream(fz_context *ctx, fz_stream *tail, fz_compression_par
 			if (l2factor)
 			{
 				our_l2factor = *l2factor;
+                // 最大缩小 1>>3 倍
 				if (our_l2factor > 3)
 					our_l2factor = 3;
+                // 减去已经做了的缩放量，剩下还需做的缩放量
 				*l2factor -= our_l2factor;
 			}
+            // 打开jpeg读取流
+            // 流读取函数指向jpeg解码函数 next_dctd
 			head = fz_open_dctd(ctx, tail, params->u.jpeg.color_transform, params->u.jpeg.invert_cmyk, our_l2factor, NULL);
 			break;
 

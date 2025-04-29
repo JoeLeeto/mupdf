@@ -52,8 +52,11 @@ newNativeAndroidDrawDevice(JNIEnv *env, jobject self, fz_context *ctx, jobject o
 
 	fz_try(ctx)
 	{
-		pixmap = fz_new_pixmap_with_bbox_and_data(ctx, fz_device_rgb(ctx), bbox, NULL, 1, &dummy);
+		// 开辟像素内存空间，samples 像素空间内存先不开辟
+        //  渲染内容时，指向Java层Bitmap的像素数据
+        pixmap = fz_new_pixmap_with_bbox_and_data(ctx, fz_device_rgb(ctx), bbox, NULL, 1, &dummy);
 		pixmap->stride = width * sizeof(int32_t);
+        // 创建 本地NativeDeviceInfo 对象
 		ninfo = Memento_label(fz_malloc(ctx, sizeof(*ninfo)), "newNativeAndroidDrawDevice");
         // 封装了Bitmap对象中的像素数据
 		ninfo->pixmap = pixmap;
@@ -78,6 +81,7 @@ newNativeAndroidDrawDevice(JNIEnv *env, jobject self, fz_context *ctx, jobject o
 		}
 		if (!err)
             // 创建 fz_draw_device, 并注册相关函数
+            // pixmap,为栈底第一个元素
 			device = fz_new_draw_device(ctx, fz_identity, pixmap);
 	}
 	fz_catch(ctx)
@@ -143,6 +147,7 @@ static int androidDrawDevice_lock(JNIEnv *env, NativeDeviceInfo *info)
     // 移动到 页面内容 偏移处
 	pixels += sizeof(int32_t) * (info->xOffset + info->width * info->yOffset);
 
+    // 渲染内容时，指向Java层Bitmap的像素数据
 	info->pixmap->samples = pixels;
 
 	return 0;
@@ -191,6 +196,7 @@ FUN(android_AndroidDrawDevice_newNative)(JNIEnv *env, jclass self, jobject jbitm
 	if (!ctx) return 0;
 	if (!jbitmap) jni_throw_arg(env, "bitmap must not be null");
 
+    // 获取Java Bitmap信息
 	if ((ret = AndroidBitmap_getInfo(env, jbitmap, &info)) != ANDROID_BITMAP_RESULT_SUCCESS)
 		jni_throw_run(env, "new DrawDevice failed to get bitmap info");
 	if (info.format != ANDROID_BITMAP_FORMAT_RGBA_8888)

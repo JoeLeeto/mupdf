@@ -326,16 +326,33 @@ int fz_compressed_image_type(fz_context *ctx, fz_image *image);
 /**
 	Structure is public to allow other structures to
 	be derived from it. Do not access members directly.
+
+ 内容流中的压缩图片(PDF压缩的编码图片)
+
+ <<
+    /Width 16220
+    /BitsPerComponent 8
+    /SMask 57 0 R
+    /Height 6105
+    /Subtype /Image
+    /Filter /DCTDecode
+    /Length 1550019
+    /Type /XObject
+    /ColorSpace /DeviceRGB
+>>
 */
 struct fz_image
 {
 	fz_key_storable key_storable;
 	int w, h;
+    // 一个像素颜色值占几个字节
 	uint8_t n;
+    // BitsPerComponent，即每个颜色分度占几个bit位
 	uint8_t bpc;
 	unsigned int imagemask:1;
 	unsigned int interpolate:1;
 	unsigned int use_colorkey:1;
+    // 一般为0，即pdf保存的就是位图，不用解码
 	unsigned int use_decode:1;
 	unsigned int decoded:1;
 	unsigned int scalable:1;
@@ -343,6 +360,7 @@ struct fz_image
 	fz_image *mask;
 	int xres; /* As given in the image, not necessarily as rendered */
 	int yres; /* As given in the image, not necessarily as rendered */
+    // 色彩空间
 	fz_colorspace *colorspace;
 	fz_drop_image_fn *drop_image;
 	fz_image_get_pixmap_fn *get_pixmap;
