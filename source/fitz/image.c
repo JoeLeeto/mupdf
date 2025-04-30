@@ -652,7 +652,8 @@ fz_decomp_image_from_stream(fz_context *ctx, fz_stream *stm, fz_compressed_image
 			fz_warn(ctx, "mask must be of same size as image for /Matte");
 			matte = 0;
 		}
-		assert(l2factor == 0);
+        // 优化点，允许缩放时，注释掉该行
+		//assert(l2factor == 0);
 	}
 	if (subarea)
 	{
@@ -763,8 +764,8 @@ fz_decomp_image_from_stream(fz_context *ctx, fz_stream *stm, fz_compressed_image
 		/* pre-blended matte color */
         // 继续解码蒙层
         //优化点，由于mask不允许缩放，如果要缩放，则注释掉这两行代码，不去加载、混合mask
-		if (matte)
-			fz_unblend_masked_tile(ctx, tile, image, subarea);
+		//if (matte)
+		//	fz_unblend_masked_tile(ctx, tile, image, subarea);
 	}
 	fz_always(ctx)
 	{
@@ -842,12 +843,14 @@ compressed_image_get_pixmap(fz_context *ctx, fz_image *image_, fz_irect *subarea
 	 * to match. The simplest way to ensure this is to do no native l2factor decoding.
 	 */
     // 有mask不缩放,则图片不缩放
-    // 优化点: 1.不去加载mask，允许图片缩放,或者  2.mask也缩放(直接缩放后，内容访问有问题，自己去优化)
-	if (image->super.use_colorkey && image->super.mask)
+    // 优化点: 1.不去加载mask，允许图片缩放(注释掉这段代码),或者  2.mask也缩放(直接缩放后，内容访问有问题，自己去优化)
+    /*
+    if (image->super.use_colorkey && image->super.mask)
 	{
 		local_l2factor = 0;
 		l2factor = &local_l2factor;
 	}
+    */
 
     __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap,type = %d",
                         image->buffer->params.type);
