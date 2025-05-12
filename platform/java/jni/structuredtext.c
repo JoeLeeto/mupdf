@@ -187,9 +187,11 @@ FUN(StructuredText_walk)(JNIEnv *env, jobject self, jobject walker)
 
 			for (line = block->u.t.first_line; line; line = line->next)
 			{
+                // 创建Java对象
 				jbbox = to_Rect_safe(ctx, env, line->bbox);
 				if (!jbbox) return;
 
+                // 创建Java对象
 				jdir = to_Point_safe(ctx, env, line->dir);
 				if (!jdir) return;
 

@@ -25,6 +25,10 @@ package com.artifex.mupdf.fitz;
 import java.util.Date;
 import java.util.Objects;
 
+/**
+ * 注释编辑类
+ *
+ */
 public class PDFAnnotation
 {
 	static {

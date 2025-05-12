@@ -405,7 +405,7 @@ pdf_process_Do(fz_context *ctx, pdf_processor *proc, pdf_csi *csi)
 		if (proc->op_Do_form)
 			proc->op_Do_form(ctx, proc, csi->name, xobj);
 	}
-
+    // 图片处理
 	else if (pdf_name_eq(ctx, subtype, PDF_NAME(Image)))
 	{
 		if (proc->op_Do_image)

@@ -82,6 +82,10 @@ public class Quad
 		}
 	}
 
+	/**
+	 * 四边形 转换为矩形
+	 * @return
+	 */
 	public Rect toRect() {
 		float x0 = Math.min(Math.min(ul_x, ur_x), Math.min(ll_x, lr_x));
 		float y0 = Math.min(Math.min(ul_y, ur_y), Math.min(ll_y, lr_y));

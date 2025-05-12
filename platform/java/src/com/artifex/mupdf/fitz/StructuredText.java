@@ -51,6 +51,13 @@ public class StructuredText
 	}
 
 	public native Quad[][] search(String needle);
+
+	/**
+	 * 两点之间，选中的文本矩形框
+	 * @param a
+	 * @param b
+	 * @return
+	 */
 	public native Quad[] highlight(Point a, Point b);
 	public native Quad snapSelection(Point a, Point b, int mode);
 
@@ -121,6 +128,7 @@ public class StructuredText
 
 		public void endLine() {
 			TextLine line = new TextLine();
+			// 一行的范围，归一化的坐标
 			line.bbox = lineBbox;
 			line.dir = lineDir;
 			line.chars =  chrs.toArray(new TextChar[0]);
@@ -130,6 +138,7 @@ public class StructuredText
 		public void onChar(int c, Point origin, Font font, float size, Quad quad) {
 			TextChar chr = new TextChar();
 			chr.c = c;
+			// 字符范围，具体坐标
 			chr.quad = quad;
 			chr.origin = origin;
 			chrs.add(chr);

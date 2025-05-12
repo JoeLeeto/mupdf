@@ -1829,7 +1829,8 @@ fz_draw_fill_image(fz_context *ctx, fz_device *devp, fz_image *image, fz_matrix 
 	fz_overprint op = { { 0 } };
 	fz_overprint *eop = &op;
 
-	if (alpha == 0)
+	// 图片完全透明，不用渲染
+    if (alpha == 0)
 		return;
 
 	if (dev->top == 0 && dev->resolve_spots)
