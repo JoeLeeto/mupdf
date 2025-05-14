@@ -81,6 +81,8 @@ static int SeekableInputStream_next(fz_context *ctx, fz_stream *stm, size_t max)
 
 static void SeekableInputStream_seek(fz_context *ctx, fz_stream *stm, int64_t offset, int whence)
 {
+#include <android/log.h>
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "SeekableInputStream_seek offset = %lld", offset);
 	SeekableStreamState *state = stm->state;
 	jboolean detach = JNI_FALSE;
 	JNIEnv *env;
@@ -241,6 +243,7 @@ FUN(Document_finalize)(JNIEnv *env, jobject self)
 JNIEXPORT jobject JNICALL
 FUN(Document_openNativeWithStream)(JNIEnv *env, jclass cls, jstring jmagic, jobject jdocument, jobject jaccelerator)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "Document_openNativeWithStream");
     // 获取Thread Local Storage（线程本地存储空间）中保持的上下文
     // 加载so的时候，调Context_initNative初始化了
 	fz_context *ctx = get_context(env);

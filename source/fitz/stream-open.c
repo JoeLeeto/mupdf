@@ -152,6 +152,9 @@ static void seek_file(fz_context *ctx, fz_stream *stm, int64_t offset, int whenc
 	int64_t n = _fseeki64(state->file, offset, whence);
 #else
 	int64_t n = fseeko(state->file, offset, whence);
+#include <android/log.h>
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "seek_file offset = %lld", offset);
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "seek_file n = %lld", n);
 #endif
 	if (n < 0)
 		fz_throw(ctx, FZ_ERROR_SYSTEM, "cannot seek: %s", strerror(errno));

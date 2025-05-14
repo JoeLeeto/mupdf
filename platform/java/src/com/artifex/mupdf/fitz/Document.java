@@ -58,6 +58,11 @@ public class Document
 	protected native static Document openNativeWithStream(String magic, SeekableInputStream stream, SeekableInputStream accelerator);
 	protected native static Document openNativeWithPathAndStream(String filename, SeekableInputStream accelerator);
 
+	/**
+	 * 使用底层代码seek_file->fseeko 函数 进行文件seek
+	 * @param filename
+	 * @return
+	 */
 	public static Document openDocument(String filename) {
 		return openNativeWithPath(filename, null);
 	}
