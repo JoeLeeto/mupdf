@@ -70,11 +70,13 @@ newNativeAndroidDrawDevice(JNIEnv *env, jobject self, fz_context *ctx, jobject o
 		ninfo->object = obj;
 		(*env)->SetLongField(env, self, fid_NativeDevice_nativeInfo, jlong_cast(ninfo));
 		(*env)->SetObjectField(env, self, fid_NativeDevice_nativeResource, obj);
-		if (clear)
+		// 先清屏
+        if (clear)
 		{
 			info = lockNativeDevice(env,self,&err);
 			if (!err)
 			{
+                // 位图清屏
 				fz_clear_pixmap_with_value(ctx, pixmap, 0xff);
 				unlockNativeDevice(env,ninfo);
 			}

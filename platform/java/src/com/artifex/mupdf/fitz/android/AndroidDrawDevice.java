@@ -48,7 +48,8 @@ public final class AndroidDrawDevice extends NativeDevice
 	 * @param patchY0
 	 * @param patchX1
 	 * @param patchY1
-	 * @param clear
+	 * @param clear,是否清屏，即 是否将bitmap清屏，即清空(查看源码得知是将整个bitmap设置成白色)上一页的内容后再绘制当前页，
+	 *                  建议设置为true，不然page内容存在透明度时，前后两页内容混合，导致显示异常】】】】
 	 */
 	public AndroidDrawDevice(Bitmap bitmap, int xOrigin, int yOrigin, int patchX0, int patchY0, int patchX1, int patchY1, boolean clear) {
 		super(0);

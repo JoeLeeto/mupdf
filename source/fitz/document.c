@@ -1044,6 +1044,14 @@ fz_run_document_structure(fz_context *ctx, fz_document *doc, fz_device *dev, fz_
 	}
 }
 
+/**
+ * 只渲染页面内容，不渲染注释+小部件
+ * @param ctx
+ * @param page
+ * @param dev
+ * @param transform
+ * @param cookie
+ */
 void
 fz_run_page_contents(fz_context *ctx, fz_page *page, fz_device *dev, fz_matrix transform, fz_cookie *cookie)
 {
@@ -1100,7 +1108,7 @@ fz_run_page_widgets(fz_context *ctx, fz_page *page, fz_device *dev, fz_matrix tr
 }
 
 /**
- * 渲染页面
+ * 渲染页面，包括页面+注释+小部件
  * @param ctx
  * @param page 页面对象
  * @param dev 渲染设备对象

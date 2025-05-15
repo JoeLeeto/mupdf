@@ -298,8 +298,10 @@ FUN(Page_toDisplayList)(JNIEnv *env, jobject self, jboolean showExtra)
 
 	fz_try(ctx)
 		if (showExtra)
+            // 渲染page内容+注释+小部件
 			list = fz_new_display_list_from_page(ctx, page);
 		else
+            // 只渲染page内容
 			list = fz_new_display_list_from_page_contents(ctx, page);
 	fz_catch(ctx)
 		jni_rethrow(env, ctx);
