@@ -96,13 +96,24 @@ htdoc_update_outline(fz_context *ctx, fz_document *doc, fz_outline *node)
 	}
 }
 
+/**
+ * 排版
+ * @param ctx
+ * @param doc_ html文档
+ * @param w
+ * @param h
+ * @param em
+ */
 static void
 htdoc_layout(fz_context *ctx, fz_document *doc_, float w, float h, float em)
 {
-	html_document *doc = (html_document*)doc_;
+	// html文档
+    html_document *doc = (html_document*)doc_;
 
-	fz_layout_html(ctx, doc->html, w, h, em);
+	// 计算、布局html box
+    fz_layout_html(ctx, doc->html, w, h, em);
 
+    // 更新大纲
 	htdoc_update_outline(ctx, doc_, doc->outline);
 }
 

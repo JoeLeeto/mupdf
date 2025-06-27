@@ -101,6 +101,7 @@ public class Document
 	public native boolean authenticatePassword(String password);
 
 	public native int countChapters();
+	// pdf_count_pages_imp，参数根本没用,读取的就是Root/Pages/Count字段
 	public native int countPages(int chapter);
 
 	/**
@@ -128,9 +129,9 @@ public class Document
 		int start = 0;
 		// 获取章节数,一般为1, 即整个页面只有一个章节, number相当于加载所有页面的第number个页面
 		int nc = countChapters();
-		Log.e("xzc","countChapters = "+nc);
+		// 遍历章节
 		for (int i = 0; i < nc; ++i) {
-			// 每个章节的页码数
+			// 每个章节的页数
 			int np = countPages(i);
 			if (number < start + np)
 				return loadPage(i, number - start);
@@ -239,7 +240,19 @@ public class Document
 	public native OutlineIterator outlineIterator();
 	public native String getMetaData(String key);
 	public native void setMetaData(String key, String value);
+
+	/**
+	 * 文档是否支持重排，epub、html才支持
+	 * @return
+	 */
 	public native boolean isReflowable();
+
+	/**
+	 * 根据给定宽高、字体大小，重新布局，即重排
+	 * @param width
+	 * @param height
+	 * @param em
+	 */
 	public native void layout(float width, float height, float em);
 
 	public native Location findBookmark(long mark);

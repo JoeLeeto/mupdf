@@ -249,11 +249,22 @@ epub_resolve_link(fz_context *ctx, fz_document *doc_, const char *dest)
 	return fz_make_link_dest_none();
 }
 
+/**
+ * 排版
+ * @param ctx
+ * @param doc_
+ * @param w
+ * @param h
+ * @param em
+ */
 static void
 epub_layout(fz_context *ctx, fz_document *doc_, float w, float h, float em)
 {
+    // epub 文档
 	epub_document *doc = (epub_document*)doc_;
+    // 用户设置的css
 	uint32_t css_sum = user_css_sum(ctx);
+    // 文档使用的css
 	int use_doc_css = fz_use_document_css(ctx);
 
 	if (doc->layout_w == w && doc->layout_h == h && doc->layout_em == em && doc->css_sum == css_sum)

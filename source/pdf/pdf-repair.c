@@ -326,6 +326,11 @@ static int is_white(int c)
 	return c == '\x00' || c == '\x09' || c == '\x0a' || c == '\x0c' || c == '\x0d' || c == '\x20';
 }
 
+/**
+ * 修复交叉引用表
+ * @param ctx
+ * @param doc
+ */
 void
 pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 {
@@ -373,7 +378,8 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 	doc->repair_attempted = 1;
 	doc->repair_in_progress = 1;
 
-	pdf_drop_page_tree_internal(ctx, doc);
+	// 释放整个page树
+    pdf_drop_page_tree_internal(ctx, doc);
 	doc->page_tree_broken = 0;
 	pdf_forget_xref(ctx, doc);
 

@@ -1,20 +1,12 @@
 //
 // Created by DELL on 2025/4/25.
 //
-#ifndef STACK_UTIL_H
-#define STACK_UTIL_H
+
 // Android NDK提供了unwind.h头文件，其中定义了Unwind相关函数，可以用于获取任意线程的堆栈信息。
-#include <unwind.h>
-#include <dlfcn.h>
-#include <stdio.h>
-#include <android/log.h>
+#include "./stack_util.h"
 
-typedef struct {
-    void** current;
-    void** end;
-}BacktraceState;
 
-_Unwind_Reason_Code unwind_callback(struct _Unwind_Context* context, void* arg) {
+ _Unwind_Reason_Code unwind_callback(struct _Unwind_Context* context, void* arg) {
     BacktraceState* state = (BacktraceState *)arg;
     uintptr_t pc = _Unwind_GetIP(context);
     if (pc) {
@@ -27,13 +19,13 @@ _Unwind_Reason_Code unwind_callback(struct _Unwind_Context* context, void* arg) 
     return _URC_NO_REASON;
 }
 
-void capture_backtrace(void** buffer, int max) {
+ void capture_backtrace(void** buffer, int max) {
     BacktraceState state = {buffer, buffer + max};
     // 获取堆栈信息
     _Unwind_Backtrace(unwind_callback, &state);
 }
 
-void print_backtrace(void** buffer, int count) {
+ void print_backtrace(void** buffer, int count) {
     for (int idx = 0; idx < count; ++idx) {
         const void* addr = buffer[idx];
         const char* symbol = "";
@@ -66,4 +58,3 @@ int main() {
     return 0;
 }
 
-#endif

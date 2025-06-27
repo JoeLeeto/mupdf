@@ -654,6 +654,13 @@ int fz_is_document_reflowable(fz_context *ctx, fz_document *doc);
 
 /**
 	Layout reflowable document types.
+    重排，某些文档类型（例如 EPUB）需要先布局内容，然后才能渲染。
+    任何不可重排的文档类型（例如 PDF）都将忽略此layout请求。
+
+    布局结果取决于目标宽度和高度、给定的字体大小以及有效的 CSS 样式。
+    MuPDF 内置了一组默认 CSS 样式，如果文档未提供(fz_set_user_css)自己的样式，则会使用这些样式。
+    此外，用户可以提供一组最终样式，该样式将覆盖默认样式集中的任何规则。这样，渲染后的文档外观就可以更改（例如，更改文档颜色或字体样式/大小）。
+    文档可以多次布局，以使这些属性的更改生效。
 
 	w, h: Page size in points.
 	em: Default font size in points.

@@ -1999,8 +1999,10 @@ pdf_init_document(fz_context *ctx, pdf_document *doc)
 		 */
         // 非progressive 模式(渐进式),则正常加载文档
         // 加载交叉引用表
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_xref start");
 		if (!doc->file_reading_linearly)
 			pdf_load_xref(ctx, doc);
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_xref end");
 	}
 	fz_catch(ctx)
 	{
@@ -2020,7 +2022,9 @@ pdf_init_document(fz_context *ctx, pdf_document *doc)
 			/* pdf_repair_xref may access xref_index, so reset it properly */
 			if (doc->xref_index)
 				memset(doc->xref_index, 0, sizeof(int) * doc->max_xref_len);
-			pdf_repair_xref(ctx, doc);
+            __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_xref start");
+            pdf_repair_xref(ctx, doc);
+            __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_xref end");
 			pdf_prime_xref_index(ctx, doc);
 		}
 
@@ -2036,8 +2040,12 @@ pdf_init_document(fz_context *ctx, pdf_document *doc)
 
 		if (repaired)
 		{
+            __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_obj_stms start");
 			pdf_repair_obj_stms(ctx, doc);
+            __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_obj_stms end");
+            __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_trailer start");
 			pdf_repair_trailer(ctx, doc);
+            __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_trailer end");
 		}
 	}
 	fz_catch(ctx)
@@ -2252,6 +2260,25 @@ pdf_keep_document(fz_context *ctx, pdf_document *doc)
 
 /*
  * compressed object streams
+ * 加载压缩的对象流
+
+0x78dc3c6090 fz_seek (relative addr: 0x5c5090)
+0x78dc366798  (relative addr: 0x565798)     jni/libmupdf/source/fitz/filter-basic.c:200
+0x78dc357c30  (relative addr: 0x556c30)     jni/libmupdf/include/mupdf/fitz/stream.h:414
+0x78dc3578fc  (relative addr: 0x5568fc)		jni/libmupdf/source/fitz/filter-flate.c:64
+0x78dc3683f4  (relative addr: 0x5673f4)		jni/libmupdf/include/mupdf/fitz/stream.h:414
+0x78dc3660d8  (relative addr: 0x5650d8)		jni/libmupdf/source/fitz/filter-basic.c:47
+0x78dc45678c  (relative addr: 0x65578c)		jni/libmupdf/include/mupdf/fitz/stream.h:453
+0x78dc456a5c  (relative addr: 0x655a5c)		jni/libmupdf/source/pdf/pdf-lex.c:299
+0x78dc4566b0 pdf_lex (relative addr: 0x6556b0)
+0x78dc489a74 pdf_parse_array (relative addr: 0x688a74)
+0x78dc48a3f0 pdf_parse_stm_obj (relative addr: 0x6893f0)		jni/libmupdf/source/pdf/pdf-parse.c:782
+0x78dc4c6a00  pdf_load_obj_stm (relative addr: 0x6c5a00)		jni/libmupdf/source/pdf/pdf-xref.c:2358	  pdf_load_obj_stm
+0x78dc4c6168 pdf_cache_object (relative addr: 0x6c5168)
+0x78dc4c5a00 pdf_resolve_indirect (relative addr: 0x6c4a00)
+0x78dc4c705c pdf_resolve_indirect_chain (relative addr: 0x6c605c)
+0x78dc465088 pdf_dict_get (relative addr: 0x664088)
+0x78dc48ece8 pdf_new_run_processor (relative addr: 0x68dce8)
  */
 
 /*
@@ -2261,6 +2288,7 @@ pdf_keep_document(fz_context *ctx, pdf_document *doc)
 static pdf_xref_entry *
 pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, int target)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_obj_stm,start");
 	fz_stream *stm = NULL;
 	pdf_obj *objstm = NULL;
 	int *numbuf = NULL;
@@ -2285,7 +2313,8 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 
 	fz_try(ctx)
 	{
-		objstm = pdf_load_object(ctx, doc, num);
+        // 根据对象编号，加载对象
+        objstm = pdf_load_object(ctx, doc, num);
 
 		if (pdf_obj_marked(ctx, objstm))
 			fz_throw(ctx, FZ_ERROR_FORMAT, "recursive object stream lookup");
@@ -2303,10 +2332,14 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 		count = pdf_dict_get_int(ctx, objstm, PDF_NAME(N));
 		first = pdf_dict_get_int(ctx, objstm, PDF_NAME(First));
 
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_obj_stm,count = %d",count);
+
 		if (count < 0 || count > PDF_MAX_OBJECT_NUMBER)
 			fz_throw(ctx, FZ_ERROR_FORMAT, "number of objects in object stream out of range");
 
-		numbuf = fz_calloc(ctx, count, sizeof(*numbuf));
+		// 缓存对象编号
+        numbuf = fz_calloc(ctx, count, sizeof(*numbuf));
+        // 对象偏移量
 		ofsbuf = fz_calloc(ctx, count, sizeof(*ofsbuf));
 
 		xref_len = pdf_xref_len(ctx, doc);
@@ -2314,8 +2347,10 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 		found = 0;
 
 		stm = pdf_open_stream_number(ctx, doc, num);
+        // 优化点，找到目标对象就返回i，不遍历其他对象
 		for (i = 0; i < count; i++)
 		{
+            // 获取pdf关键字
 			tok = pdf_lex(ctx, stm, buf);
 			if (tok != PDF_TOK_INT)
 				fz_throw(ctx, FZ_ERROR_FORMAT, "corrupt object stream (%d 0 R)", num);
@@ -2332,6 +2367,7 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 				found++;
 		}
 
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_obj_stm,found = %d",found);
 		ret_idx = -1;
 		for (i = 0; i < found; i++)
 		{
@@ -2347,6 +2383,7 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 
 			sub = fz_open_null_filter(ctx, stm, length, offset);
 
+            // 解析对象流中的单个对象
 			obj = pdf_parse_stm_obj(ctx, doc, sub, buf);
 			fz_drop_stream(ctx, sub);
 			sub = NULL;
@@ -2411,6 +2448,7 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 	{
 		fz_rethrow(ctx);
 	}
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_obj_stm,end");
 	return ret_entry;
 }
 
@@ -2720,6 +2758,7 @@ object_updated:
 		{
 			fz_rethrow_if(ctx, FZ_ERROR_TRYLATER);
 			fz_rethrow_if(ctx, FZ_ERROR_SYSTEM);
+            // 没有请求修复交叉引用表，则抛出异常
 			if (!try_repair)
 				fz_rethrow(ctx);
 			else
@@ -2817,6 +2856,13 @@ perform_repair:
 	return x;
 }
 
+/**
+ * 根据对象编号，加载对象
+ * @param ctx
+ * @param doc
+ * @param num  对象编号
+ * @return
+ */
 pdf_obj *
 pdf_load_object(fz_context *ctx, pdf_document *doc, int num)
 {

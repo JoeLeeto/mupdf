@@ -78,12 +78,13 @@ static int SeekableInputStream_next(fz_context *ctx, fz_stream *stm, size_t max)
 	jni_detach_thread(detach);
 	return ch;
 }
-
+#include "./stack_util.h"
 static void SeekableInputStream_seek(fz_context *ctx, fz_stream *stm, int64_t offset, int whence)
 {
-#include <android/log.h>
+
     __android_log_print(ANDROID_LOG_ERROR, "xzc", "SeekableInputStream_seek offset = %lld", offset);
-	SeekableStreamState *state = stm->state;
+
+    SeekableStreamState *state = stm->state;
 	jboolean detach = JNI_FALSE;
 	JNIEnv *env;
 	int64_t pos;

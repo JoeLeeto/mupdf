@@ -582,6 +582,7 @@ void fz_set_graphics_min_line_width(fz_context *ctx, float min_line_width);
 
 /**
 	Get the user stylesheet source text.
+    获取用户样式表源文本。
 */
 const char *fz_user_css(fz_context *ctx);
 

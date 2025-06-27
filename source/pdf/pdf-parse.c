@@ -772,6 +772,7 @@ pdf_parse_dict(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *
 pdf_obj *
 pdf_parse_stm_obj(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *buf)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_parse_stm_obj,start");
 	pdf_token tok;
 
 	tok = pdf_lex(ctx, file, buf);
@@ -791,8 +792,20 @@ pdf_parse_stm_obj(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbu
 	case PDF_TOK_INT: return pdf_new_int(ctx, buf->i);
 	default: fz_throw(ctx, FZ_ERROR_SYNTAX, "unknown token in object stream");
 	}
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_parse_stm_obj,end");
 }
-
+/**
+ * 解析obj、newobj标签
+ * @param ctx
+ * @param doc
+ * @param file
+ * @param onum
+ * @param ogen
+ * @param ostmofs
+ * @param try_repair
+ * @param newobj
+ * @return
+ */
 pdf_obj *
 pdf_parse_ind_obj_or_newobj(fz_context *ctx, pdf_document *doc, fz_stream *file,
 	int *onum, int *ogen, int64_t *ostmofs, int *try_repair, int *newobj)
@@ -822,12 +835,14 @@ pdf_parse_ind_obj_or_newobj(fz_context *ctx, pdf_document *doc, fz_stream *file,
 	tok = pdf_lex(ctx, file, buf);
 	if (tok != PDF_TOK_INT)
 	{
+        // 返回，请求修复交叉引用表
 		if (try_repair)
 			*try_repair = 1;
 		fz_throw(ctx, FZ_ERROR_SYNTAX, "expected generation number (%d ? obj)", num);
 	}
     // 生成编号
 	gen = buf->i;
+    // 编号异常，请求修复交叉引用表
 	if (gen < 0 || gen >= 65536)
 	{
 		if (try_repair)
@@ -958,7 +973,7 @@ pdf_parse_ind_obj_or_newobj(fz_context *ctx, pdf_document *doc, fz_stream *file,
  * @param onum 返回对象编号
  * @param ogen 返回生成编号
  * @param ostmofs 内容流偏移量
- * @param try_repair
+ * @param try_repair  返回 是否修复交叉引用表
  * @return
  */
 pdf_obj *

@@ -110,6 +110,7 @@ fz_new_pixmap_with_data(fz_context *ctx, fz_colorspace *colorspace, int w, int h
             __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_new_pixmap_with_data,w = %d,h = %d,stride = %td", pix->w,pix->h,pix->stride);
             // 开辟像素数据内容
 			pix->samples = Memento_label(fz_malloc(ctx, pix->h * pix->stride), "pixmap_data");
+            __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_new_pixmap_with_data,end");
 		}
 		fz_catch(ctx)
 		{

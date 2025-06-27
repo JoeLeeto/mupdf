@@ -83,7 +83,9 @@ public class PDFDocument extends Document
 	public native PDFObject newArray();
 	public native PDFObject newDictionary();
 
+	// 添加一个对象
 	public native PDFObject addObject(PDFObject obj);
+	// 创建一个对象
 	public native PDFObject createObject();
 	public native void deleteObject(int i);
 
@@ -144,13 +146,33 @@ public class PDFDocument extends Document
 		return addPageBuffer(mediabox, rotate, resources, contents);
 	}
 
+	/**
+	 * 添加一页
+	 * @param mediabox
+	 * @param rotate
+	 * @param resources 对象
+	 * @param contents 对象内容
+	 * @return
+	 */
 	public PDFObject addPage(Rect mediabox, int rotate, PDFObject resources, String contents) {
 		return addPageString(mediabox, rotate, resources, contents);
 	}
 
+	/**
+	 * 插入一页
+	 * @param at 位置
+	 * @param page 页面
+	 */
 	public native void insertPage(int at, PDFObject page);
 	public native void deletePage(int at);
 	public native PDFObject addImage(Image image);
+
+	/**
+	 * 添加简单字体
+	 * @param font
+	 * @param encoding
+	 * @return
+	 */
 	public native PDFObject addSimpleFont(Font font, int encoding);
 	public native PDFObject addCJKFont(Font font, int ordering, int wmode, boolean serif);
 	public native PDFObject addFont(Font font);
@@ -225,6 +247,10 @@ public class PDFDocument extends Document
 
 	public native boolean canUndo();
 	public native boolean canRedo();
+
+	/**
+	 * 取消操作
+	 */
 	public native void undo();
 	public native void redo();
 

@@ -36,6 +36,7 @@ public class PDFPage extends Page
 	public native PDFObject getObject();
 	// 所有注释
 	public native PDFAnnotation[] getAnnotations();
+	// 给页面创建注释
 	public native PDFAnnotation createAnnotation(int type);
 	public native void deleteAnnotation(PDFAnnotation annot);
 

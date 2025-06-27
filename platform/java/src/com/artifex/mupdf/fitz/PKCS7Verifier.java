@@ -25,6 +25,9 @@ package com.artifex.mupdf.fitz;
 import java.nio.ByteBuffer;
 import java.util.Map;
 
+/**
+ * 签名校验工具类
+ */
 public abstract class PKCS7Verifier
 {
 	static {

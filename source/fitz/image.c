@@ -30,7 +30,7 @@
 #include <math.h>
 #include <assert.h>
 #include <android/log.h>
-#include "stack_util.h"
+#include "jni/stack_util.h"
 
 /* TODO: here or public? */
 static int

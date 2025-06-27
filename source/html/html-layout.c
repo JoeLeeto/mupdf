@@ -622,6 +622,9 @@ static void break_word_for_overflow_wrap(fz_context *ctx, fz_html_flow *node, la
 
 	box: The BOX_FLOW to layout.
 	top: The enclosing box.
+
+布局一个 流动框
+流动框位于 BOX_BLOCK 或 BOX_TABLE_CELL 上下文中，并且没有边距/填充/边框。
 */
 static void layout_flow(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_html_box *top)
 {
@@ -787,6 +790,7 @@ static void layout_flow(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_h
 			{
 				if (!node->atomic && node->box->style->overflow_wrap == OVERFLOW_WRAP_BREAK_WORD)
 				{
+                    // 文本太长，分词
 					break_word_for_overflow_wrap(ctx, node, ld);
 				}
 			}
@@ -1151,14 +1155,17 @@ static void layout_table(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_
 	}
 
 	/* Finalize position and width. */
+    // 确定位置和宽度。
 	auto_w = top->s.layout.w - (margin[L] + margin[R] + border[L] + border[R] + padding[L] + padding[R]);
 	box->s.layout.x = top->s.layout.x + margin[L] + border[L] + padding[L];
 	box->s.layout.w = fz_from_css_number(box->style->width, em, auto_w, auto_w);
 
 	/* Add initial border-spacing */
+    // 添加初始边框间距
 	box->s.layout.b = box->s.layout.y + spacing;
 
 	/* Find the maximum number of columns. (Count 'col' for each row, biggest one gives ncol). */
+    // 找出最大列数。（计算每行的‘col’，最大的列数为 ncol）。
 	for (row = box->down; row; row = row->next)
 	{
 		col = 0;
@@ -1174,10 +1181,12 @@ static void layout_table(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_
 
 	fz_try(ctx)
 	{
+        // HTML 中的表格自动布局算法
 		/* Table Autolayout algorithm from HTML */
 		/* https://www.w3.org/TR/REC-html40/appendix/notes.html#h-B.5.2 */
 
 		/* Calculate largest minimum and maximum column widths */
+        // 计算最小的列宽和最大的列宽
 		for (col = 0; col < ncol; ++col)
 		{
 			colw[col].min = 0;
@@ -1214,6 +1223,8 @@ static void layout_table(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_
 		/* The minimum table width is equal to or wider than the available space.
 		 * In this case, assign the minimum widths and let the lines overflow...
 		 */
+        // 表格的最小宽度等于或大于可用空间。
+        // 在这种情况下，请指定最小宽度并让行溢出……
 		if (min_tabw >= box->s.layout.w)
 		{
 			for (col = 0; col < ncol; ++col)
@@ -1223,6 +1234,8 @@ static void layout_table(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_
 		/* The maximum table width fits within the available space.
 		 * In this case, set the columns to their maximum widths.
 		 */
+        // 表格的最大宽度应适合可用空间。
+        // 在这种情况下，请将列设置为其最大宽度。
 		else if (max_tabw <= box->s.layout.w)
 		{
 			box->s.layout.w = max_tabw;
@@ -1251,9 +1264,11 @@ static void layout_table(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_
 		}
 
 		/* Layout each row in turn. */
+        // 依次布局每一行。
 		for (row = box->down; row; row = row->next)
 		{
 			/* Position the row, zero height for now. */
+            // 定位行，目前高度为零。
 			row->s.layout.x = box->s.layout.x;
 			row->s.layout.w = box->s.layout.w;
 			row->s.layout.y = row->s.layout.b = box->s.layout.b;
@@ -1270,7 +1285,8 @@ static void layout_table(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_
 				}
 			}
 
-			layout_table_row(ctx, ld, row, ncol, colw, spacing);
+			// 排版一行
+            layout_table_row(ctx, ld, row, ncol, colw, spacing);
 
 			/* If the row doesn't fit on the current page, break here and put the row on the next page.
 			 * Unless the row was at the very start of the page, in which case it'll overflow instead.
@@ -1331,6 +1347,13 @@ static void layout_table(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_
 	top_x: The x position for left of the topmost box.
 	top_b: Pointer to the y position for the top of the topmost box on entry, updated to the y position for the bottom of the topmost box on exit.
 	top_w: The width available for the topmost box.
+
+布局一个 BOX_BLOCK
+ctx：正在使用的 ctx。
+box：要布局的 BOX_BLOCK。
+top_x：最顶部框左侧的 x 位置。
+top_b：指向最顶部框顶部 y 位置的指针（入口处），出口处更新为最顶部框底部 y 位置。
+top_w：最顶部框可用的宽度。
 */
 static void layout_block(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_html_box *top)
 {
@@ -1348,6 +1371,7 @@ static void layout_block(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_
 	assert(fz_html_box_has_boxes(box));
 
 	/* If restart is non-NULL, we are running in restartable mode. */
+    // 一般为null
 	if (restart)
 	{
 		/* If restart->start == box, then we've been skipping, and this
@@ -1399,11 +1423,13 @@ static void layout_block(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_
 	}
 
 	/* Finalize position and width. */
+    // 确定位置和宽度
 	auto_w = top->s.layout.w - (margin[L] + margin[R] + border[L] + border[R] + padding[L] + padding[R]);
 	box->s.layout.x = top->s.layout.x + margin[L] + border[L] + padding[L];
 	box->s.layout.w = fz_from_css_number(box->style->width, em, auto_w, auto_w);
 
 	/* Start with our content being zero height. */
+    // 从我们的内容高度为零开始。
 	box->s.layout.b = box->s.layout.y;
 
 	for (child = box->down; child; child = child->next)
@@ -1422,12 +1448,14 @@ static void layout_block(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_
 			}
 		}
 
+        // 根据box层叠样式排版
 		if (child->type == BOX_BLOCK || child->type == BOX_TABLE)
 		{
 			assert(fz_html_box_has_boxes(child));
 			if (child->type == BOX_BLOCK)
 				layout_block(ctx, ld, child, box);
 			else
+                // 表格排版
 				layout_table(ctx, ld, child, box);
 
 			/* Unless we're still skipping, the base of our box must now be at least as
@@ -1443,6 +1471,7 @@ static void layout_block(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_
 
 		else if (child->type == BOX_FLOW)
 		{
+            // 布局一个 流动框
 			layout_flow(ctx, ld, child, box);
 			if (child->s.layout.b > child->s.layout.y)
 			{
@@ -1492,6 +1521,13 @@ static void layout_block(fz_context *ctx, layout_data *ld, fz_html_box *box, fz_
 
 // Compute new em, padding, border, margin.
 // Also compute layout x and w.
+/**
+ * 计算新的 em、padding、border 和 margin。
+ * 同时计算布局 x 和 w。
+ * @param ctx
+ * @param box 下一个媒体快
+ * @param top 顶部媒体快 ，html页面树的根节点
+ */
 static void layout_update_styles(fz_context *ctx, fz_html_box *box, fz_html_box *top)
 {
 	float top_em = top->s.layout.em;
@@ -1499,32 +1535,39 @@ static void layout_update_styles(fz_context *ctx, fz_html_box *box, fz_html_box 
 	float top_w = top->s.layout.w;
 	while (box)
 	{
-		const fz_css_style *style = box->style;
+		// css样式
+        const fz_css_style *style = box->style;
+        // 字体大小
 		float em = box->s.layout.em = fz_from_css_number(style->font_size, top_em, top_em, top_em);
 
-		if (style->vertical_align == VA_SUPER)
+		// 根据对齐方式，计算基线
+        if (style->vertical_align == VA_SUPER)
 			box->s.layout.baseline = top_baseline - top_em / 3;
 		else if (style->vertical_align == VA_SUB)
 			box->s.layout.baseline = top_baseline + top_em / 5;
 		else
 			box->s.layout.baseline = top_baseline;
 
-		if (box->type != BOX_INLINE && box->type != BOX_FLOW)
+		// css盒子层叠样式
+        if (box->type != BOX_INLINE && box->type != BOX_FLOW)
 		{
 			float *margin = box->u.block.margin;
 			float *border = box->u.block.border;
 			float *padding = box->u.block.padding;
 
+            // 按要求的字体大小、页面宽度，重新计算margin
 			margin[T] = fz_from_css_number(style->margin[T], em, top_w, 0);
 			margin[R] = fz_from_css_number(style->margin[R], em, top_w, 0);
 			margin[B] = fz_from_css_number(style->margin[B], em, top_w, 0);
 			margin[L] = fz_from_css_number(style->margin[L], em, top_w, 0);
 
+            // 重新计算padding
 			padding[T] = fz_from_css_number(style->padding[T], em, top_w, 0);
 			padding[R] = fz_from_css_number(style->padding[R], em, top_w, 0);
 			padding[B] = fz_from_css_number(style->padding[B], em, top_w, 0);
 			padding[L] = fz_from_css_number(style->padding[L], em, top_w, 0);
 
+            // 重新计算边框
 			border[T] = style->border_style_0 ? fz_from_css_number(style->border_width[T], em, top_w, 0) : 0;
 			border[R] = style->border_style_1 ? fz_from_css_number(style->border_width[R], em, top_w, 0) : 0;
 			border[B] = style->border_style_2 ? fz_from_css_number(style->border_width[B], em, top_w, 0) : 0;
@@ -1545,9 +1588,11 @@ static void layout_update_styles(fz_context *ctx, fz_html_box *box, fz_html_box 
 			box->s.layout.w = top->s.layout.w;
 		}
 
+        // 嵌套有子媒体快，递归计算
 		if (box->down)
 			layout_update_styles(ctx, box->down, box);
 
+        // 下一个媒体快
 		box = box->next;
 	}
 }
@@ -1562,17 +1607,21 @@ static void layout_update_widths(fz_context *ctx, fz_html_box *box, fz_html_box 
 
 			for (node = box->u.flow.head; node; node = node->next)
 			{
+                // 计算图片宽度
 				if (node->type == FLOW_IMAGE)
 					/* start with "native" size (only used for table width calculations) */
 					node->w = node->content.image->w * 72.0f / 96.0f;
 				else if (node->type == FLOW_WORD || node->type == FLOW_SPACE || node->type == FLOW_SHYPHEN)
+                    // 计算文本宽度
 					measure_string_w(ctx, node, hb_buf);
 			}
 		}
 
+        // 递归子盒子
 		if (box->down)
 			layout_update_widths(ctx, box->down, box, hb_buf);
 
+        // 下一个盒子
 		box = box->next;
 	}
 }
@@ -1684,17 +1733,33 @@ static void layout_collapse_margins(fz_context *ctx, fz_html_box *box, fz_html_b
 	// 1) Adjacent siblings
 	// 2) No content separating parent and descendants. The margin ends up outside the parent.
 	// 3) Empty blocks
+    // 以下情况下垂直边距会折叠：
+    //  1) 相邻兄弟元素
+    //  2) 父元素与子元素之间没有内容分隔。边距最终位于父元素之外。
+    //  3) 空块
 
 	layout_collapse_margin_with_self(ctx, box);
 	layout_collapse_margin_with_children(ctx, box);
 	layout_collapse_margin_with_siblings(ctx, box);
 }
 
+/**
+ * 重排，生成html页面
+ * @param ctx
+ * @param tree 页面树
+ * @param start_x
+ * @param start_y
+ * @param page_w
+ * @param page_h
+ * @param em
+ * @param restart
+ */
 void
 fz_restartable_layout_html(fz_context *ctx, fz_html_tree *tree, float start_x, float start_y, float page_w, float page_h, float em, fz_html_restarter *restart)
 {
 	int unlocked = 0;
 	layout_data ld = { 0 };
+    // 根节点
 	fz_html_box *box = tree->root;
 
 	fz_var(ld.hb_buf);
@@ -1737,8 +1802,10 @@ fz_restartable_layout_html(fz_context *ctx, fz_html_tree *tree, float start_x, f
 			box->s.layout.baseline = 0;
 			box->s.layout.x = start_x;
 			box->s.layout.w = page_w;
+            // 计算新的 em、padding、border 和 margin。
 			layout_update_styles(ctx, box->down, box);
 			layout_update_widths(ctx, box->down, box, ld.hb_buf);
+            // 折叠margin
 			layout_collapse_margins(ctx, box->down, box);
 		}
 
@@ -1746,6 +1813,7 @@ fz_restartable_layout_html(fz_context *ctx, fz_html_tree *tree, float start_x, f
 		box->s.layout.b = start_y;
 
 		assert(box->type == BOX_BLOCK);
+        // 排版
 		layout_block(ctx, &ld, box, box); // HACK: layout box with itself as parent!
 	}
 	fz_always(ctx)
@@ -1769,7 +1837,8 @@ fz_layout_html(fz_context *ctx, fz_html *html, float w, float h, float em)
 	if (html->layout_w == w && html->layout_h == h && html->layout_em == em)
 		return;
 
-	html->page_margin[T] = fz_from_css_number(html->tree.root->style->margin[T], em, em, 0);
+	// html页面边距
+    html->page_margin[T] = fz_from_css_number(html->tree.root->style->margin[T], em, em, 0);
 	html->page_margin[B] = fz_from_css_number(html->tree.root->style->margin[B], em, em, 0);
 	html->page_margin[L] = fz_from_css_number(html->tree.root->style->margin[L], em, em, 0);
 	html->page_margin[R] = fz_from_css_number(html->tree.root->style->margin[R], em, em, 0);
@@ -1789,6 +1858,7 @@ fz_layout_html(fz_context *ctx, fz_html *html, float w, float h, float em)
 		html->page_h = 0;
 	}
 
+    // 开始重排
 	fz_restartable_layout_html(ctx, &html->tree, 0, 0, html->page_w, html->page_h, em, NULL);
 
 	if (h == 0)

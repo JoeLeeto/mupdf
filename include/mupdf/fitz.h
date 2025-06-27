@@ -92,6 +92,8 @@ extern "C" {
 
 #include "mupdf/fitz/deskew.h"
 
+#include <android/log.h>
+
 #ifdef __cplusplus
 }
 #endif

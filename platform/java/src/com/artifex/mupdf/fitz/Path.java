@@ -22,6 +22,9 @@
 
 package com.artifex.mupdf.fitz;
 
+/**
+ * 画线编辑类
+ */
 public class Path implements PathWalker
 {
 	static {
@@ -97,6 +100,9 @@ public class Path implements PathWalker
 		return toString(" ");
 	}
 
+	/**
+	 * 转为PDF字符串指令
+	 */
 	class ToStringWalker implements PathWalker {
 		StringBuffer out;
 		String separator;

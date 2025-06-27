@@ -87,6 +87,7 @@ public class PDFObject implements Iterable<PDFObject>
 
 	public native void writeObject(PDFObject obj);
 	private native void writeStreamBuffer(Buffer buf);
+	// 写入流对象内容
 	private native void writeStreamString(String str);
 	private native void writeRawStreamBuffer(Buffer buf);
 	private native void writeRawStreamString(String str);
@@ -285,6 +286,7 @@ public class PDFObject implements Iterable<PDFObject>
 
 	public static final PDFObject Null = new PDFObject(0);
 
+	// 对象迭代器
 	public Iterator<PDFObject> iterator() {
 		return new PDFObjectIterator(this);
 	}

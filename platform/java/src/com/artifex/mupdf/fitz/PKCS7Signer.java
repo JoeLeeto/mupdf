@@ -22,6 +22,9 @@
 
 package com.artifex.mupdf.fitz;
 
+/**
+ * 签名工具栏
+ */
 public abstract class PKCS7Signer
 {
 	static {

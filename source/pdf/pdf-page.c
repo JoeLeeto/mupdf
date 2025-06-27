@@ -102,6 +102,12 @@ pdf_load_page_tree(fz_context *ctx, pdf_document *doc)
 	/* Noop now. */
 }
 
+/**
+ * 释放page树，导致Document.countPages,即Root/Pages/Count,因为Pages对象也释放了
+ * 关闭文档时，会调用
+ * @param ctx
+ * @param doc
+ */
 void
 pdf_drop_page_tree_internal(fz_context *ctx, pdf_document *doc)
 {
@@ -125,6 +131,8 @@ pdf_load_page_tree_internal(fz_context *ctx, pdf_document *doc)
 
 	/* At this point we're trusting that only 1 thread should be doing
 	 * stuff that hits the document at a time. */
+    // 此时，我们相信每次只有 1 个线程可以执行与文档相关的操作。
+    // 支持多线程访问，但是同时只能有一个线程访问，(因为要缓存交叉引用表)，多线程同时访问 导致数据错乱】】】】】
 	fz_try(ctx)
 	{
 		int idx;
@@ -143,8 +151,10 @@ pdf_load_page_tree_internal(fz_context *ctx, pdf_document *doc)
 			if (idx < doc->map_page_count)
 			{
 				/* The document claims more pages that it has. Fix that. */
+                // 该文档占用的页数超出了实际页数。请修复此问题。
 				fz_warn(ctx, "Document claims to have %d pages, but only has %d.", doc->map_page_count, idx);
 				/* This put drops the page tree! */
+                // 这会删除页面树！
 				pdf_dict_putp_drop(ctx, pdf_trailer(ctx, doc), "Root/Pages/Count", pdf_new_int(ctx, idx));
 				doc->map_page_count = idx;
 				continue;

@@ -22,6 +22,9 @@
 
 package com.artifex.mupdf.fitz;
 
+/**
+ * 文本编辑类
+ */
 public class Text implements TextWalker
 {
 	static {
