@@ -217,6 +217,7 @@ static void fz_opj_error_callback(const char *msg, void *client_data)
 	if (buf[n-1] == '\n')
 		buf[n-1] = 0;
 	fz_warn(ctx, "openjpeg error: %s", buf);
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "openjpeg error: %s", buf);
 }
 
 static void fz_opj_warning_callback(const char *msg, void *client_data)
@@ -229,11 +230,13 @@ static void fz_opj_warning_callback(const char *msg, void *client_data)
 	if (buf[n-1] == '\n')
 		buf[n-1] = 0;
 	fz_warn(ctx, "openjpeg warning: %s", buf);
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "openjpeg warning: %s", buf);
 }
 
 static void fz_opj_info_callback(const char *msg, void *client_data)
 {
 	/* fz_warn("openjpeg info: %s", msg); */
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "openjpeg info: %s", msg);
 }
 
 static OPJ_SIZE_T fz_opj_stream_read(void * p_buffer, OPJ_SIZE_T p_nb_bytes, void * p_user_data)
@@ -416,6 +419,16 @@ copy_jpx_to_pixmap(fz_context *ctx, fz_pixmap *img, opj_image_t *jpx)
 	}
 }
 
+/**
+ * 读取 jpx图片像素数据
+ * @param ctx
+ * @param state meta 信息
+ * @param data
+ * @param size
+ * @param defcs
+ * @param onlymeta 是否只读取宽高...等信息,不需要像素数据
+ * @return 返回像素数据
+ */
 static fz_pixmap *
 jpx_read_image(fz_context *ctx, fz_jpxd *state, const unsigned char *data, size_t size, fz_colorspace *defcs, int onlymeta)
 {
@@ -441,11 +454,16 @@ jpx_read_image(fz_context *ctx, fz_jpxd *state, const unsigned char *data, size_
 	else
 		format = OPJ_CODEC_JP2;
 
-	opj_set_default_decoder_parameters(&params);
+	// 设置jpx 解码参数
+    //      输入decod_format、输出cod_format文件格式:-1不指定
+    //
+    opj_set_default_decoder_parameters(&params);
 	if (fz_colorspace_is_indexed(ctx, defcs))
 		params.flags |= OPJ_DPARAMETERS_IGNORE_PCLR_CMAP_CDEF_FLAG;
 
+    // 创建jpx 解码器
 	codec = opj_create_decompress(format);
+    // 设置日志回调
 	opj_set_info_handler(codec, fz_opj_info_callback, ctx);
 	opj_set_warning_handler(codec, fz_opj_warning_callback, ctx);
 	opj_set_error_handler(codec, fz_opj_error_callback, ctx);
@@ -455,11 +473,13 @@ jpx_read_image(fz_context *ctx, fz_jpxd *state, const unsigned char *data, size_
 		fz_throw(ctx, FZ_ERROR_LIBRARY, "j2k decode failed");
 	}
 
+    // openjpeg 文件流
 	stream = opj_stream_default_create(OPJ_TRUE);
 	sb.data = data;
 	sb.pos = 0;
 	sb.size = size;
 
+    // 设置openjpeg操作函数
 	opj_stream_set_read_function(stream, fz_opj_stream_read);
 	opj_stream_set_skip_function(stream, fz_opj_stream_skip);
 	opj_stream_set_seek_function(stream, fz_opj_stream_seek);
@@ -467,13 +487,15 @@ jpx_read_image(fz_context *ctx, fz_jpxd *state, const unsigned char *data, size_
 	/* Set the length to avoid an assert */
 	opj_stream_set_user_data_length(stream, size);
 
-	if (!opj_read_header(stream, codec, &jpx))
+	// 读取文件头
+    if (!opj_read_header(stream, codec, &jpx))
 	{
 		opj_stream_destroy(stream);
 		opj_destroy_codec(codec);
 		fz_throw(ctx, FZ_ERROR_LIBRARY, "Failed to read JPX header");
 	}
 
+    // 解码jpx图片，使用的是openjpeg库
 	if (!opj_decode(codec, stream, jpx))
 	{
 		opj_stream_destroy(stream);
@@ -490,6 +512,7 @@ jpx_read_image(fz_context *ctx, fz_jpxd *state, const unsigned char *data, size_
 		fz_throw(ctx, FZ_ERROR_LIBRARY, "opj_decode failed");
 
 	/* Count number of alpha and color channels */
+    // 计算 alpha 和颜色通道的数量
 	n = a = 0;
 	for (i = 0; i < jpx->numcomps; ++i)
 	{
@@ -508,10 +531,19 @@ jpx_read_image(fz_context *ctx, fz_jpxd *state, const unsigned char *data, size_
 		}
 	}
 
-	w = state->width = jpx->x1 - jpx->x0;
-	h = state->height = jpx->y1 - jpx->y0;
+
+    // 解码的时候设置了cp_reduce缩放，这里返回给外界的图片尺寸也要缩放
+    // 否则，外界创建原始图片的尺寸，但实际图片数据只有缩放后大小，导致图片出现黑块
+    // 获取图片尺寸
+	//w = state->width = (jpx->x1 - jpx->x0)/8;
+	//h = state->height = (jpx->y1 - jpx->y0)/8;
+    w = state->width = jpx->x1 - jpx->x0;
+    h = state->height = jpx->y1 - jpx->y0;
+    // openjpeg 无法读取 JPEG 2000 resc box
 	state->xres = 72; /* openjpeg does not read the JPEG 2000 resc box */
 	state->yres = 72; /* openjpeg does not read the JPEG 2000 resc box */
+
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "jpx_read_image，w = %d，h = %d", w,h);
 
 	if (w < 0 || h < 0)
 	{
@@ -584,6 +616,7 @@ jpx_read_image(fz_context *ctx, fz_jpxd *state, const unsigned char *data, size_
 		a = !!a; /* ignore any superfluous alpha channels */
 		img = fz_new_pixmap(ctx, state->cs, w, h, NULL, a);
 		fz_clear_pixmap_with_value(ctx, img, 0);
+        // 拷贝jpx像素 到 img
 		copy_jpx_to_pixmap(ctx, img, jpx);
 
 		if (jpx->color_space == OPJ_CLRSPC_SYCC && n == 3 && a == 0)

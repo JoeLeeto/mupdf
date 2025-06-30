@@ -30,7 +30,7 @@
 #include <math.h>
 #include <assert.h>
 #include <android/log.h>
-#include "jni/stack_util.h"
+#include "../../include/mupdf/stack_util.h"
 
 /* TODO: here or public? */
 static int
@@ -1025,12 +1025,14 @@ fz_find_image_tile(fz_context *ctx, fz_image *image, fz_image_key *key, fz_matri
 }
 
 /**
- * 从内容流中 获取 一张位图
+ * 从内容流中 获取 一张位图,在从图片中缩放.... 得到位图
+ * displayList.run  渲染的时候调用
+ *
  * @param ctx
  * @param image 内容流中的图片数据, 未解压缩、未解码的
  * @param subarea 获取图片的某一块区域，为NULL，则获取整个图片区域
  * @param ctm 上层传入的转换矩阵，如:根据显示控件大小，缩放page至对应尺寸；对page的转换，最终会实施到page内容上(图片、文字)
- * @param dw
+ * @param dw 返回图片的最终尺寸
  * @param dh
  * @return
  */
@@ -1107,6 +1109,7 @@ fz_get_pixmap_from_image(fz_context *ctx, fz_image *image, const fz_irect *subar
     __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_get_pixmap_from_image,decoded = %d",
                         image->decoded);
     // 一般为0
+    // page.toDisplayList()时,也会加载图片，并解码，则为1；但图片没有做缩放，这里图片做了缩放
 	if (image->decoded)
 	{
 		/* If the image is already decoded, then we can't offer a subarea,
@@ -1122,6 +1125,7 @@ fz_get_pixmap_from_image(fz_context *ctx, fz_image *image, const fz_irect *subar
 	 * we can subdivide and stay larger than the required size. We add
 	 * a fudge factor of +2 here to allow for the possibility of
 	 * expansion due to grid fitting. */
+    // 缩放图片到转换矩阵想要的尺寸,计算缩放系数
 	l2factor = 0;
 	if (w > 0 && h > 0)
 	{
@@ -1506,6 +1510,7 @@ fz_new_image_from_buffer(fz_context *ctx, fz_buffer *buffer)
 
 	type = fz_recognize_image_format(ctx, buf);
 	bpc = 8;
+    // 只读取图片宽高、色彩空间等信息，用于开辟内存空间
 	switch (type)
 	{
 	case FZ_IMAGE_PNM:

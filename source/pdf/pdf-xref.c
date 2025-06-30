@@ -2730,6 +2730,7 @@ object_updated:
 	try_repair = 0;
 	rnum = num;
 
+    //__android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_cache_object,num = %d", num);
     // 通过对象编号 返回交叉引用表中的对象
 	x = pdf_get_xref_entry(ctx, doc, num);
 	if (x == NULL)
@@ -2798,6 +2799,7 @@ perform_repair:
 				else
 					fz_throw(ctx, FZ_ERROR_FORMAT, "found object (%d 0 R) instead of (%d 0 R)", rnum, num);
 			}
+            // 修复完，跳转至开头，重新缓存对象
 			goto object_updated;
 		}
 
@@ -2812,6 +2814,7 @@ perform_repair:
 			pdf_xref_entry *ox = x; /* This init is unused, but it shuts warnings up. */
 			orig_x->type = 'O'; /* Mark this node so we know we're recursing. */
 			fz_try(ctx)
+            // 加载对象流，查找目标对象num
 				x = pdf_load_obj_stm(ctx, doc, x->ofs, &doc->lexbuf.base, num);
 			fz_always(ctx)
 			{
@@ -2834,6 +2837,7 @@ perform_repair:
 					ox->type = 'f';
 				if (doc->repair_attempted)
 					fz_throw(ctx, FZ_ERROR_FORMAT, "object (%d 0 R) was not found in its object stream", num);
+                // 跳转至修复处
 				goto perform_repair;
 			}
 		}

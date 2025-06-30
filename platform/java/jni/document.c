@@ -78,7 +78,7 @@ static int SeekableInputStream_next(fz_context *ctx, fz_stream *stm, size_t max)
 	jni_detach_thread(detach);
 	return ch;
 }
-#include "./stack_util.h"
+#include "../../../include/mupdf/stack_util.h"
 static void SeekableInputStream_seek(fz_context *ctx, fz_stream *stm, int64_t offset, int whence)
 {
 

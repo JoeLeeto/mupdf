@@ -3,7 +3,7 @@
 //
 
 // Android NDK提供了unwind.h头文件，其中定义了Unwind相关函数，可以用于获取任意线程的堆栈信息。
-#include "./stack_util.h"
+#include "../../include/mupdf/stack_util.h"
 
 
  _Unwind_Reason_Code unwind_callback(struct _Unwind_Context* context, void* arg) {

@@ -1498,7 +1498,7 @@ JNIEXPORT void JNICALL JNI_OnUnload(JavaVM *vm, void *reserved)
 #include "jni/defaultcolorspaces.c"
 #include "jni/displaylist.c"
 #include "jni/displaylistdevice.c"
-#include "jni/stack_util.c"
+#include "../../source/pdf/stack_util.c"
 #include "jni/document.c"
 #include "jni/documentwriter.c"
 #include "jni/dom.c"

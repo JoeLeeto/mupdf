@@ -27,17 +27,30 @@
 
 static fz_image *pdf_load_jpx(fz_context *ctx, pdf_document *doc, pdf_obj *dict, int forcemask);
 
+/**
+ *
+ * @param ctx
+ * @param doc
+ * @param rdb
+ * @param dict
+ * @param cstm
+ * @param forcemask  是否加载图片对象的mask层，当前图层是mask层，则为1，不是mask则传0(如果该图片有mask层，则再调用图片加载, 传1 去加载mask)
+ * @return
+ */
 static fz_image *
 pdf_load_jpx_imp(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *dict, fz_stream *cstm, int forcemask)
 {
-	fz_image *image = pdf_load_jpx(ctx, doc, dict, forcemask);
+	// 加载jpx图片
+    fz_image *image = pdf_load_jpx(ctx, doc, dict, forcemask);
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_jpx_imp,forcemask = %d", forcemask);
 	if (forcemask)
 	{
 		fz_pixmap_image *cimg = (fz_pixmap_image *)image;
 		fz_pixmap *mask_pixmap;
 		fz_pixmap *tile = fz_pixmap_image_tile(ctx, cimg);
 
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_jpx_imp,tile->n = %d", tile->n);
 		if (tile->n != 1)
 		{
 			fz_pixmap *gray = fz_convert_pixmap(ctx, tile, fz_device_gray(ctx), NULL, NULL, fz_default_color_params, 0);
@@ -53,6 +66,16 @@ pdf_load_jpx_imp(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *dict
 	return image;
 }
 
+/**
+ * 加载图片
+ * @param ctx
+ * @param doc
+ * @param rdb
+ * @param dict
+ * @param cstm
+ * @param forcemask 是否加载图片对象的mask层，当前图层是mask层，则为1，不是mask则传0(如果该图片有mask层，则再调用图片加载, 传1 去加载mask)
+ * @return
+ */
 static fz_image *
 pdf_load_image_imp(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *dict, fz_stream *cstm, int forcemask)
 {
@@ -74,7 +97,11 @@ pdf_load_image_imp(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *di
 	fz_compressed_buffer *buffer;
 
 	/* special case for JPEG2000 images */
+    // 通过解码器字段判断是不是JPEG2000 图片
+    // 这种图片mask不是透明度，可实际与其他图层合成内容，不能丢
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_image_imp,pdf_is_jpx_image = %d", pdf_is_jpx_image(ctx, dict));
 	if (pdf_is_jpx_image(ctx, dict))
+        // 特殊处理 JPEG2000 图片
 		return pdf_load_jpx_imp(ctx, doc, rdb, dict, cstm, forcemask);
 
     // 获取图片对象的宽高
@@ -169,7 +196,8 @@ pdf_load_image_imp(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *di
 				fz_warn(ctx, "Ignoring recursive image soft mask");
 			else
 			{
-				mask = pdf_load_image_imp(ctx, doc, rdb, obj, NULL, 1);
+				// 加载mask
+                mask = pdf_load_image_imp(ctx, doc, rdb, obj, NULL, 1);
 				obj = pdf_dict_get(ctx, obj, PDF_NAME(Matte));
 				if (pdf_is_array(ctx, obj))
 				{
@@ -210,8 +238,10 @@ pdf_load_image_imp(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *di
 		{
 			/* Inline stream */
 			stride = (w * n * bpc + 7) / 8;
+            // 开辟图片内存
 			image = fz_new_image_from_compressed_buffer(ctx, w, h, bpc, colorspace, 96, 96, interpolate, imagemask, decode, use_colorkey ? colorkey : NULL, NULL, mask);
-			pdf_load_compressed_inline_image(ctx, doc, dict, stride * h, cstm, indexed, (fz_compressed_image *)image);
+			// 加载图片
+            pdf_load_compressed_inline_image(ctx, doc, dict, stride * h, cstm, indexed, (fz_compressed_image *)image);
 		}
 	}
 	fz_always(ctx)
@@ -249,6 +279,14 @@ pdf_is_jpx_image(fz_context *ctx, pdf_obj *dict)
 	return 0;
 }
 
+/**
+ * 加载jpx图片
+ * @param ctx
+ * @param doc
+ * @param dict
+ * @param forcemask
+ * @return
+ */
 static fz_image *
 pdf_load_jpx(fz_context *ctx, pdf_document *doc, pdf_obj *dict, int forcemask)
 {
@@ -264,7 +302,9 @@ pdf_load_jpx(fz_context *ctx, pdf_document *doc, pdf_obj *dict, int forcemask)
 	fz_var(colorspace);
 	fz_var(mask);
 
-	buf = pdf_load_stream(ctx, dict);
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_jpx,forcemask = %d", forcemask);
+
+    buf = pdf_load_stream(ctx, dict);
 
 	/* FIXME: We can't handle decode arrays for indexed images currently */
 	fz_try(ctx)
@@ -272,19 +312,25 @@ pdf_load_jpx(fz_context *ctx, pdf_document *doc, pdf_obj *dict, int forcemask)
 		unsigned char *data;
 		size_t len;
 
+        // 图片色彩空间
 		obj = pdf_dict_get(ctx, dict, PDF_NAME(ColorSpace));
 		if (obj)
 			colorspace = pdf_load_colorspace(ctx, obj);
 
 		len = fz_buffer_storage(ctx, buf, &data);
+
+        // 加载jpx图片，位图
 		pix = fz_load_jpx(ctx, data, len, colorspace);
 
+        // 获取Mask
 		obj = pdf_dict_geta(ctx, dict, PDF_NAME(SMask), PDF_NAME(Mask));
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_jpx,pdf_is_dict = %d", pdf_is_dict(ctx, obj));
 		if (pdf_is_dict(ctx, obj))
 		{
 			if (forcemask)
 				fz_warn(ctx, "Ignoring recursive JPX soft mask");
 			else
+                // 加载mask图层
 				mask = pdf_load_image_imp(ctx, doc, NULL, obj, NULL, 1);
 		}
 
@@ -300,6 +346,7 @@ pdf_load_jpx(fz_context *ctx, pdf_document *doc, pdf_obj *dict, int forcemask)
 			fz_decode_tile(ctx, pix, decode);
 		}
 
+        // 图层 与 mask 合成图像
 		img = fz_new_image_from_pixmap(ctx, pix, mask);
 	}
 	fz_always(ctx)
@@ -319,15 +366,45 @@ pdf_load_jpx(fz_context *ctx, pdf_document *doc, pdf_obj *dict, int forcemask)
 	return img;
 }
 
+/**
+ * 加载一张图片
+ * page.toDisplayList()时调用
+ * 加载的是原始图片大小，没有缩放；
+ * 在displayList.run() 渲染时，才会缩放
+ * 优化点：在加载时就缩放，减少内存占用；
+ *  缺点：手势放大时，由于是使用缩小后的图片，手势放大后会模糊，可以考虑调整缩放系数重新加载图片
+
+0   0x7bdb0d62c4 capture_backtrace (relative addr: 0x4a12c4)
+1   0x7bdb274060 pdf_load_image (relative addr: 0x63f060)
+2   0x7bdb282708 pdf_process_Do	        source/pdf/pdf-interpret.c
+3   0x7bdb280760 pdf_process_keyword	source/pdf/pdf-interpret.c
+4   0x7bdb27dea8 pdf_process_stream	    source/pdf/pdf-interpret.c
+5   0x7bdb27d650 pdf_process_raw_contents (relative addr: 0x648650)
+6   0x7bdb27e364 pdf_process_contents (relative addr: 0x649364)
+7   0x7bdb2c0554 pdf_run_page_contents_with_usage_imp	    source/pdf/pdf-run.c
+8   0x7bdb2bfd8c pdf_run_page_contents_with_usage (relative addr: 0x68ad8c)
+9   0x7bdb2c06fc pdf_run_page_contents (relative addr: 0x68b6fc)
+10  0x7bdb2bb04c pdf_run_page_contents_imp	                source/pdf/pdf-page.c
+11  0x7bdb12bc54 fz_run_page_contents (relative addr: 0x4f6c54)
+12  0x7bdb12bf44 fz_run_page (relative addr: 0x4f6f44)
+13  0x7bdb207e7c fz_new_display_list_from_page (relative addr: 0x5d2e7c)
+14  0x7bdb0e20f0 Java_com_artifex_mupdf_fitz_Page_toDisplayList (relative addr: 0x4ad0f0)
+
+ * @param ctx
+ * @param doc
+ * @param dict
+ * @return
+ */
 fz_image *
 pdf_load_image(fz_context *ctx, pdf_document *doc, pdf_obj *dict)
 {
 	fz_image *image;
-
+    // 缓存中查找
 	if ((image = pdf_find_item(ctx, fz_drop_image_imp, dict)) != NULL)
 		return image;
 
 	image = pdf_load_image_imp(ctx, doc, NULL, dict, NULL, 0);
+    // 保存缓存
 	pdf_store_item(ctx, dict, image, fz_image_size(ctx, image));
 	return image;
 }
