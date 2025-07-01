@@ -816,7 +816,7 @@ drop_pixmap_image(fz_context *ctx, fz_image *image_)
 }
 
 /**
- *
+ * 从压缩的图片数据中，解码出图片
  * @param ctx
  * @param image_
  * @param subarea
@@ -1339,6 +1339,7 @@ compressed_image_get_size(fz_context *ctx, fz_image *image)
 }
 
 /**
+ * 从压缩的图片数据中，解码出图片
  *
  * @param ctx
  * @param w 图片宽高
@@ -1369,6 +1370,7 @@ fz_new_image_from_compressed_buffer(fz_context *ctx, int w, int h,
 					colorspace, xres, yres,
 					interpolate, imagemask, decode,
 					colorkey, mask, fz_compressed_image,
+                    // 获取方法 get_pixmap 指针 指向 compressed_image_get_pixmap
 					compressed_image_get_pixmap,
 					compressed_image_get_size,
 					drop_compressed_image);

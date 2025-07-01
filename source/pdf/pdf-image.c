@@ -101,7 +101,8 @@ pdf_load_image_imp(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *di
     // 这种图片mask不是透明度，可实际与其他图层合成内容，不能丢
     __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_image_imp,pdf_is_jpx_image = %d", pdf_is_jpx_image(ctx, dict));
 	if (pdf_is_jpx_image(ctx, dict))
-        // 特殊处理 JPEG2000 图片
+        // 特殊处理 JPEG2000 图片(加载的是原始图片，没有缩放；用到的时候再去缩放)
+        // 优化点：加载的时候就缩放，避免大图oom
 		return pdf_load_jpx_imp(ctx, doc, rdb, dict, cstm, forcemask);
 
     // 获取图片对象的宽高
@@ -222,21 +223,28 @@ pdf_load_image_imp(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *di
 		}
 
 		/* Do we load from a ref, or do we load an inline stream? */
+        // 我们是从 ref 加载，还是加载内联流？
+        // 获取时(渲染时)，两者都会调用 到 fz_decomp_image_from_stream
+        //  会根据上层手势缩放去缩放解码图片；但是上面的jpx图片，直接解码的就是原始图(占用内存大)，使用时再去缩放
 		if (cstm == NULL)
 		{
 			/* Just load the compressed image data now and we can decode it on demand. */
+            // 现在只需加载压缩的图像数据，我们就可以根据需要对其进行解码。
 			size_t worst_case = w * (size_t)h;
 			worst_case = (worst_case * bpc + 7) >> 3;
 			if (colorspace)
 				worst_case *= colorspace->n;
-            // 加载图片数据(未解压缩、未解码的，即读取内容流中的数据)
+            // 加载图片数据(未解压缩、未解码的，即读取内容流中的数据)，保存在buffer
 			buffer = pdf_load_compressed_stream(ctx, doc, pdf_to_num(ctx, dict), worst_case);
             // 创建fz_image，并注册相关函数 compressed_image_get_pixmap
+            //      获取方法 get_pixmap 指针 指向 compressed_image_get_pixmap
+            // 用到位图时，才调用get_pixmap解码
 			image = fz_new_image_from_compressed_buffer(ctx, w, h, bpc, colorspace, 96, 96, interpolate, imagemask, decode, use_colorkey ? colorkey : NULL, buffer, mask);
 		}
 		else
 		{
 			/* Inline stream */
+            // 内联流
 			stride = (w * n * bpc + 7) / 8;
             // 开辟图片内存
 			image = fz_new_image_from_compressed_buffer(ctx, w, h, bpc, colorspace, 96, 96, interpolate, imagemask, decode, use_colorkey ? colorkey : NULL, NULL, mask);
@@ -593,9 +601,18 @@ pdf_jbig2_stream_from_file(fz_context *ctx, fz_buffer *input, fz_jbig2_globals *
 	return output;
 }
 
+
+/**
+ * 文档编辑，添加一张图片
+ * @param ctx
+ * @param doc
+ * @param image
+ * @return
+ */
 pdf_obj *
 pdf_add_image(fz_context *ctx, pdf_document *doc, fz_image *image)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_add_image");
 	fz_pixmap *pixmap = NULL;
 	pdf_obj *imobj = NULL;
 	pdf_obj *dp;
@@ -724,6 +741,7 @@ pdf_add_image(fz_context *ctx, pdf_document *doc, fz_image *image)
 			if (!pdf_dict_len(ctx, dp))
 				pdf_dict_del(ctx, imobj, PDF_NAME(DecodeParms));
 
+            // 保存图片的位深、宽高
 			pdf_dict_put_int(ctx, imobj, PDF_NAME(BitsPerComponent), image->bpc);
 			pdf_dict_put_int(ctx, imobj, PDF_NAME(Width), image->w);
 			pdf_dict_put_int(ctx, imobj, PDF_NAME(Height), image->h);

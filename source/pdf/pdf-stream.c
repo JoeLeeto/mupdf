@@ -670,10 +670,12 @@ pdf_load_image_stream(fz_context *ctx, pdf_document *doc, int num, fz_compressio
 		fz_rethrow(ctx);
 	}
 
+    // 创建新的流
 	stm = pdf_open_image_stream(ctx, doc, num, params, 1);
 
 	fz_try(ctx)
 	{
+        // 读取数据
 		buf = fz_read_best(ctx, stm, len, truncated, worst_case);
 	}
 	fz_always(ctx)
