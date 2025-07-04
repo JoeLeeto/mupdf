@@ -22,6 +22,8 @@
 
 package com.artifex.mupdf.fitz;
 
+import android.util.Log;
+
 import java.util.ArrayList;
 
 /**
@@ -124,6 +126,7 @@ public class StructuredText
 			chrs = new ArrayList<TextChar>();
 			lineBbox = bbox;
 			lineDir = dir;
+			Log.e("xzc","beginLine,bbox = "+bbox+",wmode = "+wmode+",dir = "+dir);
 		}
 
 		public void endLine() {
@@ -142,6 +145,7 @@ public class StructuredText
 			chr.quad = quad;
 			chr.origin = origin;
 			chrs.add(chr);
+			Log.e("xzc","onChar,c = "+c+",origin = "+origin+",quad = "+quad);
 		}
 
 		TextBlock[] getBlocks() {
@@ -164,6 +168,7 @@ public class StructuredText
 		public int c;
 		public Quad quad;
 		public Point origin;
+		// 过滤空白字符，不画下划线
 		public boolean isWhitespace() {
 			return Character.isWhitespace(c);
 		}

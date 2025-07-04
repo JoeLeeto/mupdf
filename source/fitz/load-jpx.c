@@ -467,6 +467,7 @@ jpx_read_image(fz_context *ctx, fz_jpxd *state, const unsigned char *data, size_
 	opj_set_info_handler(codec, fz_opj_info_callback, ctx);
 	opj_set_warning_handler(codec, fz_opj_warning_callback, ctx);
 	opj_set_error_handler(codec, fz_opj_error_callback, ctx);
+    // 设置解码器参数
 	if (!opj_setup_decoder(codec, &params))
 	{
 		opj_destroy_codec(codec);
@@ -494,6 +495,8 @@ jpx_read_image(fz_context *ctx, fz_jpxd *state, const unsigned char *data, size_
 		opj_destroy_codec(codec);
 		fz_throw(ctx, FZ_ERROR_LIBRARY, "Failed to read JPX header");
 	}
+
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "jpx_read_image，opj_decode");
 
     // 解码jpx图片，使用的是openjpeg库
 	if (!opj_decode(codec, stream, jpx))

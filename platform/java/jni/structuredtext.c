@@ -158,11 +158,13 @@ FUN(StructuredText_walk)(JNIEnv *env, jobject self, jobject walker)
 	if (page->first_block == NULL)
 		return; /* structured text has no blocks to walk */
 
+    // 遍历媒体块
 	for (block = page->first_block; block; block = block->next)
 	{
 		jbbox = to_Rect_safe(ctx, env, block->bbox);
 		if (!jbbox) return;
 
+        // 图片
 		if (block->type == FZ_STEXT_BLOCK_IMAGE)
 		{
 			jtrm = to_Matrix_safe(ctx, env, block->u.i.transform);
@@ -178,6 +180,7 @@ FUN(StructuredText_walk)(JNIEnv *env, jobject self, jobject walker)
 			(*env)->DeleteLocalRef(env, jimage);
 			(*env)->DeleteLocalRef(env, jtrm);
 		}
+        // 文本
 		else if (block->type == FZ_STEXT_BLOCK_TEXT)
 		{
 			(*env)->CallVoidMethod(env, walker, mid_StructuredTextWalker_beginTextBlock, jbbox);
@@ -195,6 +198,7 @@ FUN(StructuredText_walk)(JNIEnv *env, jobject self, jobject walker)
 				jdir = to_Point_safe(ctx, env, line->dir);
 				if (!jdir) return;
 
+                // 行的矩形范围、方向、基线的归一化方向
 				(*env)->CallVoidMethod(env, walker, mid_StructuredTextWalker_beginLine, jbbox, line->wmode, jdir);
 				if ((*env)->ExceptionCheck(env)) return;
 
@@ -212,6 +216,7 @@ FUN(StructuredText_walk)(JNIEnv *env, jobject self, jobject walker)
 					jquad = to_Quad_safe(ctx, env, ch->quad);
 					if (!jquad) return;
 
+                    // 字符、基线坐标、字体、字符大小、字符四边形范围
 					(*env)->CallVoidMethod(env, walker, mid_StructuredTextWalker_onChar,
 						ch->c, jorigin, jfont, ch->size, jquad);
 					if ((*env)->ExceptionCheck(env)) return;

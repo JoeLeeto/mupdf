@@ -87,10 +87,15 @@ public class Quad
 	 * @return
 	 */
 	public Rect toRect() {
+		// 取最大范围
+
+		// 上左右、下左右 取最小的x
 		float x0 = Math.min(Math.min(ul_x, ur_x), Math.min(ll_x, lr_x));
+		// 上左右、下左右 取最小的y
 		float y0 = Math.min(Math.min(ul_y, ur_y), Math.min(ll_y, lr_y));
 		float x1 = Math.max(Math.max(ul_x, ur_x), Math.max(ll_x, lr_x));
 		float y1 = Math.max(Math.max(ul_y, ur_y), Math.max(ll_y, lr_y));
+		// left、top、right、bottom
 		return new Rect(x0, y0, x1, y1);
 	}
 

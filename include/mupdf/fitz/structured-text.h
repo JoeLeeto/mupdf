@@ -293,7 +293,7 @@ typedef struct
 
 enum
 {
-    // 文本快搜索
+    // 文本块搜索
 	FZ_STEXT_BLOCK_TEXT = 0,
 	FZ_STEXT_BLOCK_IMAGE = 1,
 	FZ_STEXT_BLOCK_STRUCT = 2,
@@ -326,9 +326,12 @@ struct fz_stext_block
 */
 struct fz_stext_line
 {
-    // 行的方向, 垂直、水平
+    // 行内文本方向, 垂直、水平
 	int wmode; /* 0 for horizontal, 1 for vertical */
-    // 归一化的基线坐标
+    // 行基线的归一化方向,向右、向下为正，即左上角为原点
+    // 基线可有无数个方向，但行内文本方向wmode 只有2种
+    // [1.0 0.0] 水平向右
+    // [0.0 1.0] 垂直向下
 	fz_point dir; /* normalized direction of baseline */
 	// 文本行范围
     fz_rect bbox;
@@ -347,12 +350,15 @@ struct fz_stext_char
     // 左对齐、还是右对齐
 	uint16_t bidi; /* even for LTR, odd for RTL - probably only needs 8 bits? */
 	uint16_t flags;
+    // 字符颜色
 	uint32_t argb; /* sRGB hex color (alpha in top 8 bits, then r, then g, then b in low bits) */
-	fz_point origin;
+	// 基线坐标，x为字符起点坐标，y为基线坐标
+    fz_point origin;
     // 字符范围
 	fz_quad quad;
     // 字符大小
 	float size;
+    // 字体
 	fz_font *font;
 	fz_stext_char *next;
 };
