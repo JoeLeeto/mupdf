@@ -772,11 +772,11 @@ pdf_parse_dict(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *
 pdf_obj *
 pdf_parse_stm_obj(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *buf)
 {
-    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_parse_stm_obj,start");
 	pdf_token tok;
 
 	tok = pdf_lex(ctx, file, buf);
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_parse_stm_obj,start,tok = %d",tok);
 	switch (tok)
 	{
 	case PDF_TOK_OPEN_ARRAY:

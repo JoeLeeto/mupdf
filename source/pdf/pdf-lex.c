@@ -577,6 +577,13 @@ ptrdiff_t pdf_lexbuf_grow(fz_context *ctx, pdf_lexbuf *lb)
 	return lb->scratch - old;
 }
 
+/**
+ * 获取pdf关键字
+ * @param ctx
+ * @param f
+ * @param buf
+ * @return
+ */
 pdf_token
 pdf_lex(fz_context *ctx, fz_stream *f, pdf_lexbuf *buf)
 {

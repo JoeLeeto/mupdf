@@ -235,6 +235,7 @@ atobjend:
 static void
 pdf_repair_obj_stm(fz_context *ctx, pdf_document *doc, int stm_num)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_obj_stm,start");
 	pdf_obj *obj;
 	fz_stream *stm = NULL;
 	pdf_token tok;
@@ -298,6 +299,7 @@ pdf_repair_obj_stm(fz_context *ctx, pdf_document *doc, int stm_num)
 	{
 		fz_rethrow(ctx);
 	}
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_obj_stm,end");
 }
 
 static void
@@ -744,6 +746,7 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 void
 pdf_repair_obj_stms(fz_context *ctx, pdf_document *doc)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_obj_stms,start");
 	pdf_obj *dict;
 	int i;
 	int xref_len = pdf_xref_len(ctx, doc);
@@ -782,4 +785,5 @@ pdf_repair_obj_stms(fz_context *ctx, pdf_document *doc)
 			entry->type = 'f';
 		}
 	}
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_obj_stms,end");
 }

@@ -64,20 +64,20 @@ pdf_obj *pdf_add_new_array(fz_context *ctx, pdf_document *doc, int initial);
 
 typedef struct
 {
-    // 对象状态 0 为设置, f 为使用, n 在使用, o 对象流
+    // 对象状态 0 未设置, f 未使用, n 在使用, o 对象流
 	char type;		/* 0=unset (f)ree i(n)use (o)bjstm */
 	unsigned char marked;	/* marked to keep alive with pdf_mark_xref */
     // 生成编号
 	unsigned short gen;	/* generation / objstm index */
     // 交叉引用表中对象的对象编号
 	int num;		/* original object number (for decryption after renumbering) */
-    // 对象偏移量
+    // 对象偏移量 / 该对象在对象流中 ，对象流对象 的编号
 	int64_t ofs;		/* file offset / objstm object number */
     // 内容流读取的偏移量
 	int64_t stm_ofs;	/* on-disk stream */
     // 内容流数据
 	fz_buffer *stm_buf;	/* in-memory stream (for updated objects) */
-	// 保存直接对象的字典
+	// 保存直接对象的字典，通过解析stm_buf得到，并有值时，释放stm_buf内存
     pdf_obj *obj;		/* stored/cached object */
 } pdf_xref_entry;
 

@@ -193,6 +193,12 @@ void pdf_set_populating_xref_trailer(fz_context *ctx, pdf_document *doc, pdf_obj
 	xref->trailer = pdf_keep_obj(ctx, trailer);
 }
 
+/**
+ * 交叉引用表中对象总个数
+ * @param ctx
+ * @param doc
+ * @return
+ */
 int pdf_xref_len(fz_context *ctx, pdf_document *doc)
 {
 	int i = doc->xref_base;
@@ -2260,8 +2266,7 @@ pdf_keep_document(fz_context *ctx, pdf_document *doc)
 
 /*
  * compressed object streams
- * 加载压缩的对象流
-
+   从对象编号为 num 的对象流中，加载编号为target的对象
 0x78dc3c6090 fz_seek (relative addr: 0x5c5090)
 0x78dc366798  (relative addr: 0x565798)     jni/libmupdf/source/fitz/filter-basic.c:200
 0x78dc357c30  (relative addr: 0x556c30)     jni/libmupdf/include/mupdf/fitz/stream.h:414
@@ -2281,14 +2286,22 @@ pdf_keep_document(fz_context *ctx, pdf_document *doc)
 0x78dc48ece8 pdf_new_run_processor (relative addr: 0x68dce8)
  */
 
-/*
+/**
 	Do not hold pdf_xref_entry's over call to this function as they
 	may be invalidated!
+    不要保留 pdf_xref_entry 对此函数的过度调用，因为它们可能会失效！
+
+ * @param ctx
+ * @param doc
+ * @param num 对象偏移量
+ * @param buf
+ * @param target 对象编号
+ * @return
 */
 static pdf_xref_entry *
 pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, int target)
 {
-    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_obj_stm,start");
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_obj_stm,start,num = %d,target = %d",num,target);
 	fz_stream *stm = NULL;
 	pdf_obj *objstm = NULL;
 	int *numbuf = NULL;
@@ -2303,6 +2316,7 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 	int ret_idx;
 	int xref_len;
 	int found;
+    int found_index;
 	fz_stream *sub = NULL;
 
 	fz_var(numbuf);
@@ -2313,7 +2327,7 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 
 	fz_try(ctx)
 	{
-        // 根据对象编号，加载对象
+        // 根据对象编号，加载对象(该处为对象流对象)
         objstm = pdf_load_object(ctx, doc, num);
 
 		if (pdf_obj_marked(ctx, objstm))
@@ -2329,7 +2343,9 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 	{
 		(void)pdf_mark_obj(ctx, objstm);
 
+        // 对象流中 对象个数
 		count = pdf_dict_get_int(ctx, objstm, PDF_NAME(N));
+        // 对象流中 第一个对象
 		first = pdf_dict_get_int(ctx, objstm, PDF_NAME(First));
 
         __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_obj_stm,count = %d",count);
@@ -2342,58 +2358,86 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
         // 对象偏移量
 		ofsbuf = fz_calloc(ctx, count, sizeof(*ofsbuf));
 
-		xref_len = pdf_xref_len(ctx, doc);
+        // 交叉引用表中对象总个数
+        xref_len = pdf_xref_len(ctx, doc);
 
 		found = 0;
+        found_index = -1;
 
+        // 打开该对象流num
 		stm = pdf_open_stream_number(ctx, doc, num);
+        // 对象流中 第一行是对象编号、对象偏移量
         // 优化点，找到目标对象就返回i，不遍历其他对象
 		for (i = 0; i < count; i++)
 		{
-            // 获取pdf关键字
+            // 获取pdf关键字，对象编号
 			tok = pdf_lex(ctx, stm, buf);
 			if (tok != PDF_TOK_INT)
 				fz_throw(ctx, FZ_ERROR_FORMAT, "corrupt object stream (%d 0 R)", num);
 			numbuf[found] = buf->i;
 
+            // 对象偏移量(相对于对象中第一个对象的偏移量)
 			tok = pdf_lex(ctx, stm, buf);
 			if (tok != PDF_TOK_INT)
 				fz_throw(ctx, FZ_ERROR_FORMAT, "corrupt object stream (%d 0 R)", num);
 			ofsbuf[found] = buf->i;
 
+            // 优化点,找到了就退出循环
+            if(numbuf[found] == target)
+            {
+                found_index = found;
+                // 不能马上返回，下面还要found++;
+                //break;
+            }
+
 			if (numbuf[found] <= 0 || numbuf[found] >= xref_len)
 				fz_warn(ctx, "object stream object out of range, skipping");
 			else
 				found++;
+
+            // 多查找一个就结束循环,方便后面计算length
+            if(found_index < found-1)
+            {
+                break;
+            }
 		}
 
         __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_obj_stm,found = %d",found);
 		ret_idx = -1;
-		for (i = 0; i < found; i++)
+        // 优化点2：前面找到后就退出循环了，说明目标在最后面，所以从后往前面遍历，避免解析太多无用的对象
+		//for (i = 0; i < found; i++)
+        for (i = found_index; i >= 0; i--)
 		{
 			pdf_xref_entry *entry;
 			uint64_t length;
 			int64_t offset;
 
-			offset = first + ofsbuf[i];
+			// 相对于文件开头的偏移量
+            offset = first + ofsbuf[i];
+            // 优化点：多查找目标对象后面一个对象
 			if (i+1 < found)
 				length = ofsbuf[i+1] - ofsbuf[i];
 			else
 				length = UINT64_MAX;
 
+            // 截取对象流中 某一对象的数据区，创建新的读取流
 			sub = fz_open_null_filter(ctx, stm, length, offset);
 
             // 解析对象流中的单个对象
 			obj = pdf_parse_stm_obj(ctx, doc, sub, buf);
+            // 对象解析完毕，是否临时流
 			fz_drop_stream(ctx, sub);
 			sub = NULL;
 
-			entry = pdf_get_xref_entry_no_null(ctx, doc, numbuf[i]);
+			// 从交叉引用表中查询该对象
+            entry = pdf_get_xref_entry_no_null(ctx, doc, numbuf[i]);
 
+            // 将对象obj中的集合对象，的父对象parent_num设置为当前obj对象的对象编号num；
 			pdf_set_obj_parent(ctx, obj, numbuf[i]);
 
 			/* We may have set entry->type to be 'O' from being 'o' to avoid nasty
 			 * recursions in pdf_cache_object. Accept the type being 'O' here. */
+            // 交叉引用表表明：该对象就在 当前对象流中
 			if ((entry->type == 'o' || entry->type == 'O') && entry->ofs == num)
 			{
 				/* If we already have an entry for this object,
@@ -2402,6 +2446,9 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 				 * a pointer to the old one will be left with a
 				 * stale pointer. Instead, we drop the new one
 				 * and trust that the old one is correct. */
+                /* 如果我们已经有一个该对象的条目，
+                 * 我们想删除它并使用新的 - 但这意味着任何当前持有指向旧条目的指针的人都会得到一个过时的指针。
+                 * 【【因此，我们删除新的，并相信旧条目是正确的。】】*/
 				if (entry->obj)
 				{
 					if (pdf_objcmp(ctx, entry->obj, obj))
@@ -2410,21 +2457,33 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 				}
 				else
 				{
+                    // 缓存对象流中解析出的对象
+                    // 更新交叉引用表中 对象数据，该对象已经解析
 					entry->obj = obj;
 					/* If we've just read a 'null' object, don't leave this as a NULL 'o' object,
 					 * as that will a) confuse the code that called us into thinking that nothing
 					 * was loaded, and b) cause the entire objstm to be reloaded every time that
 					 * object is acccessed. Instead, just mark it as an 'f'. */
+                    /* 如果我们刚刚读取了一个“null”对象，请不要将其保留为 NULL 的“o”对象，因为这会
+                     * a) 导致调用我们的代码误以为没有加载任何内容，并且
+                     * b) 导致每次访问该对象时都需要重新加载整个对象。
+                     * 相反，只需将其标记为“f”即可。*/
 					if (obj == NULL)
 						entry->type = 'f';
 					fz_drop_buffer(ctx, entry->stm_buf);
 					entry->stm_buf = NULL;
 				}
 				if (numbuf[i] == target)
-					ret_idx = i;
+                {
+                    ret_idx = i;
+                    // 优化点,找到了就退出循环
+                    break;
+                }
+
 			}
 			else
 			{
+                // 交叉引用表 指示：对象 不在 该对象流中，则释放掉
 				pdf_drop_obj(ctx, obj);
 			}
 		}
@@ -2730,11 +2789,12 @@ object_updated:
 	try_repair = 0;
 	rnum = num;
 
-    //__android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_cache_object,num = %d", num);
     // 通过对象编号 返回交叉引用表中的对象
 	x = pdf_get_xref_entry(ctx, doc, num);
 	if (x == NULL)
 		fz_throw(ctx, FZ_ERROR_FORMAT, "cannot find object in xref (%d 0 R)", num);
+
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_cache_object,num = %d,type= %c,obj = %p", num,x->type,x->obj);
 
     // 字典有值,说明已经解析过了,有缓存,直接返回
 	if (x->obj != NULL)
@@ -2808,13 +2868,15 @@ perform_repair:
 	}
 	else if (x->type == 'o')
 	{
+        //该对象 是一个对象流
+
 		if (!x->obj)
 		{
 			pdf_xref_entry *orig_x = x;
 			pdf_xref_entry *ox = x; /* This init is unused, but it shuts warnings up. */
 			orig_x->type = 'O'; /* Mark this node so we know we're recursing. */
 			fz_try(ctx)
-            // 加载对象流，查找目标对象num
+            // 从对象编号为x->ofs的对象流中 加载编号为num的对象
 				x = pdf_load_obj_stm(ctx, doc, x->ofs, &doc->lexbuf.base, num);
 			fz_always(ctx)
 			{

@@ -371,7 +371,9 @@ pdf_open_raw_filter(fz_context *ctx, fz_stream *file_stm, pdf_document *doc, pdf
 static fz_stream *
 pdf_open_filter(fz_context *ctx, pdf_document *doc, fz_stream *file_stm, pdf_obj *stmobj, int num, int64_t offset, fz_compression_params *imparams, int might_be_image)
 {
+    // 解码器名称
 	pdf_obj *filters = pdf_dict_geta(ctx, stmobj, PDF_NAME(Filter), PDF_NAME(F));
+    // 解码参数
 	pdf_obj *params = pdf_dict_geta(ctx, stmobj, PDF_NAME(DecodeParms), PDF_NAME(DP));
 	int orig_num, orig_gen;
 	fz_stream *rstm, *fstm;
@@ -470,7 +472,8 @@ pdf_open_raw_stream_number(fz_context *ctx, pdf_document *doc, int num)
 
 /**
  * 构建解码器,返回待解码功能的流
- * 有加密, 则先解密流内容
+ * 1.对象流解码
+ * 2.有加密, 则先解密流内容
  * @param ctx
  * @param doc
  * @param num
@@ -492,12 +495,28 @@ pdf_open_image_stream(fz_context *ctx, pdf_document *doc, int num, fz_compressio
 	return pdf_open_filter(ctx, doc, doc->file, x->obj, num, x->stm_ofs, params, might_be_image);
 }
 
+/**
+ * 通过对象编码 打开对象流(如：对象流、图片)
+ * @param ctx
+ * @param doc
+ * @param num
+ * @return
+ */
 fz_stream *
 pdf_open_stream_number(fz_context *ctx, pdf_document *doc, int num)
 {
 	return pdf_open_image_stream(ctx, doc, num, NULL, 1);
 }
 
+/**
+ * 通过偏移量打开流(如：对象流、图片)
+ * @param ctx
+ * @param doc
+ * @param num
+ * @param dict
+ * @param stm_ofs
+ * @return
+ */
 fz_stream *
 pdf_open_stream_with_offset(fz_context *ctx, pdf_document *doc, int num, pdf_obj *dict, int64_t stm_ofs)
 {

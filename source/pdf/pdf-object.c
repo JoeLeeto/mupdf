@@ -3225,6 +3225,11 @@ pdf_drop_singleton_obj(fz_context *ctx, pdf_obj *obj)
 	parent_num is used when a subobject is to be changed during a document edit.
 	The whole containing hierarchy is moved to the incremental xref section, so
 	to be later written out as an incremental file update.
+
+ 将对象obj中的集合对象，的父对象parent_num设置为当前obj对象的对象编号num；
+ 表明：集合所属对象的对象编号；
+ 方便在文档编辑期间更改子对象；
+ 整个包含层次结构将移至增量交叉引用表中，以便后续将其作为增量文件更新写出。
 */
 void
 pdf_set_obj_parent(fz_context *ctx, pdf_obj *obj, int num)
