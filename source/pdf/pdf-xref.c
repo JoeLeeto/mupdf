@@ -2029,6 +2029,7 @@ pdf_init_document(fz_context *ctx, pdf_document *doc)
 			if (doc->xref_index)
 				memset(doc->xref_index, 0, sizeof(int) * doc->max_xref_len);
             __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_xref start");
+            // 修复交叉引用表
             pdf_repair_xref(ctx, doc);
             __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_xref end");
 			pdf_prime_xref_index(ctx, doc);
@@ -2047,6 +2048,7 @@ pdf_init_document(fz_context *ctx, pdf_document *doc)
 		if (repaired)
 		{
             __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_obj_stms start");
+            // 修复交叉引用表流
 			pdf_repair_obj_stms(ctx, doc);
             __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_obj_stms end");
             __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_trailer start");

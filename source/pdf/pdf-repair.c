@@ -68,6 +68,7 @@ pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stm
 
 	stm_len = 0;
 
+    // 当前文件读取偏移量
 	*tmpofs = fz_tell(ctx, file);
 	if (*tmpofs < 0)
 		fz_throw(ctx, FZ_ERROR_SYSTEM, "cannot tell in file");
@@ -76,18 +77,25 @@ pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stm
 	 * '<int> <int> obj'. We expect the next thing we see to be a
 	 * pdf object. Regardless of the type of thing we meet next
 	 * we only need to fully parse it if it is a dictionary. */
+    /* 进入此函数时，我们知道刚刚看到的是
+     * “<int> <int> obj”。我们期望接下来看到的是一个
+     * pdf 对象。无论接下来遇到的是什么类型，
+     * 只有当它是一个字典时，我们才需要完全解析它。*/
 	tok = pdf_lex(ctx, file, buf);
 
 	/* Don't let a truncated object at EOF overwrite a good one */
+    // 不要让 EOF 处的截断对象覆盖好对象
 	if (tok == PDF_TOK_EOF)
 		fz_throw(ctx, FZ_ERROR_SYNTAX, "truncated object");
 
+    // 对象字典
 	if (tok == PDF_TOK_OPEN_DICT)
 	{
 		pdf_obj *obj, *dict = NULL;
 
 		fz_try(ctx)
 		{
+            // 解析字典
 			dict = pdf_parse_dict(ctx, doc, file, buf);
 		}
 		fz_catch(ctx)
@@ -108,9 +116,12 @@ pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stm
 		 * we get back from looking up in it, we need to check they
 		 * aren't indirected. */
 
+        // 获取对象字典中几个字段
 		if (encrypt || id || root)
 		{
-			obj = pdf_dict_get(ctx, dict, PDF_NAME(Type));
+			// 对象类型
+            obj = pdf_dict_get(ctx, dict, PDF_NAME(Type));
+            // 交叉引用表
 			if (!pdf_is_indirect(ctx, obj) && pdf_name_eq(ctx, obj, PDF_NAME(XRef)))
 			{
 				if (encrypt)
@@ -138,6 +149,7 @@ pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stm
 			}
 		}
 
+        // 获取对象长度
 		obj = pdf_dict_get(ctx, dict, PDF_NAME(Length));
 		if (!pdf_is_indirect(ctx, obj) && pdf_is_int(ctx, obj))
 			stm_len = pdf_to_int64(ctx, obj);
@@ -164,9 +176,12 @@ pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stm
 		*tmpofs = fz_tell(ctx, file);
 		if (*tmpofs < 0)
 			fz_throw(ctx, FZ_ERROR_SYSTEM, "cannot tell in file");
+        // 获取关键字
+        // 对象字典解析完了，继续解析
 		tok = pdf_lex(ctx, file, buf);
 	}
 
+    // 流开始
 	if (tok == PDF_TOK_STREAM)
 	{
 		int c = fz_read_byte(ctx, file);
@@ -176,15 +191,18 @@ pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stm
 				fz_read_byte(ctx, file);
 		}
 
+        // 对象流的偏移量，才是对象的偏移量
 		*stmofsp = fz_tell(ctx, file);
 		if (*stmofsp < 0)
 			fz_throw(ctx, FZ_ERROR_SYSTEM, "cannot tell in file");
 
 		if (stm_len > 0)
 		{
+            // 直接跳过流主体
 			fz_seek(ctx, file, *stmofsp + stm_len, 0);
 			fz_try(ctx)
 			{
+                // 获取关键字
 				tok = pdf_lex(ctx, file, buf);
 			}
 			fz_catch(ctx)
@@ -194,6 +212,7 @@ pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stm
 				fz_report_error(ctx);
 				fz_warn(ctx, "cannot find endstream token, falling back to scanning");
 			}
+            // 流结束
 			if (tok == PDF_TOK_ENDSTREAM)
 				goto atobjend;
 			fz_seek(ctx, file, *stmofsp, 0);
@@ -217,6 +236,7 @@ atobjend:
 		*tmpofs = fz_tell(ctx, file);
 		if (*tmpofs < 0)
 			fz_throw(ctx, FZ_ERROR_SYSTEM, "cannot tell in file");
+        // 下一个对象了，返回tok
 		tok = pdf_lex(ctx, file, buf);
 		if (tok != PDF_TOK_ENDOBJ)
 			fz_warn(ctx, "object missing 'endobj' token");
@@ -330,6 +350,8 @@ static int is_white(int c)
 
 /**
  * 修复交叉引用表
+ * xref、trailer、startxref、%%EOF 都可以没有
+ * 只要有body+Catalog类型的对象即可打开
  * @param ctx
  * @param doc
  */
@@ -383,8 +405,10 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 	// 释放整个page树
     pdf_drop_page_tree_internal(ctx, doc);
 	doc->page_tree_broken = 0;
+    // 释放掉交叉引用表
 	pdf_forget_xref(ctx, doc);
 
+    // 跳转文件开头
 	fz_seek(ctx, doc->file, 0, 0);
 
 	fz_try(ctx)
@@ -395,9 +419,12 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 		list = fz_malloc_array(ctx, listcap, struct entry);
 
 		/* look for '%PDF' version marker within first kilobyte of file */
+        // 在文件的第一个千字节内寻找“%PDF”版本标记
 		n = fz_read(ctx, doc->file, (unsigned char *)buf->scratch, fz_minz(buf->size, 1024));
 
+        // 回退至文件开头
 		fz_seek(ctx, doc->file, 0, 0);
+        // 对比文件标记
 		if (n >= 4)
 		{
 			for (j = 0; j < n - 4; j++)
@@ -412,19 +439,24 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 
 		/* skip comment line after version marker since some generators
 		 * forget to terminate the comment with a newline */
+        // 跳过版本标记后的注释行，因为有些生成器忘记用换行符终止注释
 		c = fz_read_byte(ctx, doc->file);
 		while (c >= 0 && (c == ' ' || c == '%'))
 			c = fz_read_byte(ctx, doc->file);
 		if (c != EOF)
+            // 回退一个字节
 			fz_unread_byte(ctx, doc->file);
 
+        // 文档body中 对象解析
 		while (1)
 		{
+            // 当前偏移量
 			tmpofs = fz_tell(ctx, doc->file);
 			if (tmpofs < 0)
 				fz_throw(ctx, FZ_ERROR_SYSTEM, "cannot tell in file");
 
 			fz_try(ctx)
+            // 解析关键字
 				tok = pdf_lex_no_string(ctx, doc->file, buf);
 			fz_catch(ctx)
 			{
@@ -446,6 +478,7 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 			 * the loop. */
 		have_next_token:
 
+            // 会连续解析到2个整数，即 对象编号、生成号
 			if (tok == PDF_TOK_INT)
 			{
 				if (buf->i < 0)
@@ -454,21 +487,29 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 					gen = 0;
 					continue;
 				}
+                // 对象偏移量 (修复的时候可以得到对象的偏移量，所以没有交叉引用表，也可以打开)】】】】】
 				numofs = genofs;
+                // 对象编号
 				num = gen;
 				genofs = tmpofs;
+                // 对象生成编号
 				gen = buf->i;
 			}
-
+            // 1 0 obj,obj关键字,对象头解析完
 			else if (tok == PDF_TOK_OBJ)
 			{
 				pdf_obj *root = NULL;
 
 				fz_try(ctx)
 				{
+                    // 对象长度
 					stm_len = 0;
+                    // 对象偏移量
 					stm_ofs = 0;
+                    // 修复对象，即 解析对象字典, 获取对象偏移量、长度，并没有解码流
+                    // 返回下一个关键字，即下一个对象开始标记
 					tok = pdf_repair_obj(ctx, doc, buf, &stm_ofs, &stm_len, &encrypt, &id, NULL, &tmpofs, &root);
+                    // trailer中Root字段，即 Catalog对象
 					if (root)
 						add_root(ctx, root, &roots, &num_roots, &max_roots);
 				}
@@ -498,12 +539,14 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 
 				gen = fz_clampi(gen, 0, 65535);
 
+                // 扩容
 				if (listlen + 1 == listcap)
 				{
 					listcap = (listcap * 3) / 2;
 					list = fz_realloc_array(ctx, list, listcap, struct entry);
 				}
 
+                // 保存对象信息
 				list[listlen].num = num;
 				list[listlen].gen = gen;
 				list[listlen].ofs = numofs;
@@ -514,18 +557,23 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 				if (num > maxnum)
 					maxnum = num;
 
+                // 解析下一个对象
 				goto have_next_token;
 			}
 
 			/* If we find a dictionary it is probably the trailer,
 			 * but could be a stream (or bogus) dictionary caused
 			 * by a corrupt file. */
+            /* 如果我们找到一个字典，它很可能是trailer，
+             * 但也可能是一个流（或伪造）字典，
+             * 由损坏的文件引起。*/
 			else if (tok == PDF_TOK_OPEN_DICT)
 			{
 				pdf_obj *dictobj;
 
 				fz_try(ctx)
 				{
+                    // 解析字典
 					dict = pdf_parse_dict(ctx, doc, doc->file, buf);
 				}
 				fz_catch(ctx)
@@ -540,6 +588,7 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 					continue;
 				}
 
+                // 获取字典中几个字段
 				fz_try(ctx)
 				{
 					dictobj = pdf_dict_get(ctx, dict, PDF_NAME(Encrypt));
@@ -596,8 +645,10 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 		*/
 		/* Ensure that the first xref table is a 'solid' one from
 		 * 0 to maxnum. */
+        // 确保多个交叉引用表，合并到一个表
 		pdf_ensure_solid_xref(ctx, doc, maxnum);
 
+        // 设置对象状态
 		for (i = 1; i < maxnum; i++)
 		{
 			entry = pdf_get_populating_xref_entry(ctx, doc, i);
@@ -622,6 +673,7 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 			entry->stm_ofs = list[i].stm_ofs;
 
 			/* correct stream length for unencrypted documents */
+            // 确保未加密文档中，正确的流长度
 			if (!encrypt && list[i].stm_len >= 0)
 			{
 				pdf_obj *old_obj = NULL;
@@ -662,15 +714,21 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 		}
 
 		/* create a repaired trailer, Root will be added later */
+        // 创建一个修复的trailer，Root 稍后会添加
 
+        // 创建trailer字典
 		obj = pdf_new_dict(ctx, doc, 5);
 		/* During repair there is only a single xref section */
+        // 保存trailer到文档中
+        // 修复期间只有一个交叉引用表
 		pdf_set_populating_xref_trailer(ctx, doc, obj);
 		pdf_drop_obj(ctx, obj);
 		obj = NULL;
 
+        // 添加Size字段
 		pdf_dict_put_int(ctx, pdf_trailer(ctx, doc), PDF_NAME(Size), maxnum + 1);
 
+        // 添加几个字段
 		if (roots)
 		{
 			for (i = num_roots-1; i > 0; i--)
