@@ -323,6 +323,8 @@ void pdf_run_page_contents_with_usage(fz_context *ctx, pdf_page *page, fz_device
 	fz_try(ctx)
 	{
 		pdf_run_page_contents_with_usage_imp(ctx, doc, page, dev, ctm, usage, cookie);
+        // 回收交叉引用表未使用对象
+        pdf_minimize_document(ctx,doc);
 	}
 	fz_always(ctx)
 	{

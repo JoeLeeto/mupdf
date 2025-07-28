@@ -311,10 +311,14 @@ void fz_lock_debug_unlock(fz_context *ctx, int lock);
 
 	FZ_STORE_DEFAULT: A reasonable upper bound on the size, for
 	devices that are not memory constrained.
+
+    指定 fz_context 中资源存储的最大大小（以字节为单位）。作为 fz_new_context 的参数。
+    FZ_STORE_UNLIMITED：允许资源存储无限增长。
+    FZ_STORE_DEFAULT：对于内存不受限制的设备，合理的大小上限。
 */
 enum {
 	FZ_STORE_UNLIMITED = 0,
-	FZ_STORE_DEFAULT = 256 << 20,
+	FZ_STORE_DEFAULT = 128 << 20,
 };
 
 /**
@@ -855,6 +859,7 @@ struct fz_context
 	fz_colorspace_context *colorspace;
     // 图片缓存
 	fz_store *store;
+    // 字形缓存
 	fz_glyph_cache *glyph_cache;
 };
 

@@ -841,6 +841,12 @@ void pdf_read_journal(fz_context *ctx, pdf_document *doc, fz_stream *stm);
 
 	This reduces the current memory use, but any subsequent use
 	of these objects will load them back into memory again.
+
+最小化文档占用的内存。
+
+我们遍历内存中的外部引用表，逐出其中未使用的 PDF 对象。
+
+这可以减少当前的内存使用量，但任何后续使用这些对象都会将它们重新加载到内存中。
 */
 void pdf_minimize_document(fz_context *ctx, pdf_document *doc);
 

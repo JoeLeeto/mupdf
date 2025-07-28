@@ -222,6 +222,7 @@ public class PDFDocument extends Document
 	public native int getVersion();
 
 	public boolean hasAcroForm() {
+		// 获取对象字典值
 		return this.getTrailer().get("Root").get("AcroForm").get("Fields").size() > 0;
 	}
 

@@ -131,6 +131,10 @@ public class Page
 	 */
 	public native Quad[][] search(String needle);
 
+	/**
+	 * 转换成html
+	 * @return
+	 */
 	public native byte[] textAsHtml();
 
 	public native Document getDocument();

@@ -125,6 +125,16 @@ fz_new_pixmap_with_data(fz_context *ctx, fz_colorspace *colorspace, int w, int h
 	return pix;
 }
 
+/**
+ * 图片解码后，创建位图
+ * @param ctx
+ * @param colorspace
+ * @param w
+ * @param h
+ * @param seps
+ * @param alpha
+ * @return
+ */
 fz_pixmap *
 fz_new_pixmap(fz_context *ctx, fz_colorspace *colorspace, int w, int h, fz_separations *seps, int alpha)
 {

@@ -2395,8 +2395,8 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 			else
 				found++;
 
-            // 多查找一个就结束循环,方便后面计算length
-            if(found_index < found-1)
+            // 找到了，多查找一个就结束循环,方便后面计算length
+            if(found_index >=0 && found_index < found-1)
             {
                 break;
             }

@@ -895,6 +895,7 @@ compressed_image_get_pixmap(fz_context *ctx, fz_image *image_, fz_irect *subarea
 	case FZ_IMAGE_JPEG:
         __android_log_print(ANDROID_LOG_ERROR, "xzc", "compressed_image_get_pixmap type = FZ_IMAGE_JPEG");
 		/* Scan JPEG stream and patch missing height values in header */
+        // 扫描 JPEG 流并修补标头中缺失的高度值
 		{
 			unsigned char *s = image->buffer->buffer->data;
 			unsigned char *e = s + image->buffer->buffer->len;

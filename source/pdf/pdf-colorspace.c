@@ -362,7 +362,13 @@ pdf_load_cal_rgb(fz_context *ctx, pdf_obj *dict)
 }
 
 /* Parse and create colorspace from PDF object */
-
+/**
+ * 加载颜色空间
+ * @param ctx
+ * @param obj
+ * @param cycle_up
+ * @return
+ */
 static fz_colorspace *
 pdf_load_colorspace_imp(fz_context *ctx, pdf_obj *obj, pdf_cycle_list *cycle_up)
 {
