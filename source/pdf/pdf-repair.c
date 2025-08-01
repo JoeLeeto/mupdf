@@ -50,7 +50,8 @@ static void add_root(fz_context *ctx, pdf_obj *obj, pdf_obj ***roots, int *num_r
 }
 
 int
-pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stmofsp, int64_t *stmlenp, pdf_obj **encrypt, pdf_obj **id, pdf_obj **page, int64_t *tmpofs, pdf_obj **root)
+pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stmofsp, int64_t *stmlenp,
+               pdf_obj **encrypt, pdf_obj **id, pdf_obj **page, int64_t *tmpofs, pdf_obj **root,int * out_num)
 {
 	fz_stream *file = doc->file;
 	pdf_token tok;
@@ -91,7 +92,7 @@ pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stm
     // 对象字典
 	if (tok == PDF_TOK_OPEN_DICT)
 	{
-		pdf_obj *obj, *dict = NULL;
+		pdf_obj *obj, *dict = NULL,*parent = NULL;
 
 		fz_try(ctx)
 		{
@@ -121,6 +122,16 @@ pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stm
 		{
 			// 对象类型
             obj = pdf_dict_get(ctx, dict, PDF_NAME(Type));
+            // 判断Pages对象有没有Parent
+            parent = pdf_dict_get(ctx, dict, PDF_NAME(Parent));
+
+            // 有多个/Pages类型的对象，树状目录结构，则需要依次往上找到顶层的/Pages对象，赋值给Root字段
+            // 有的对象，可能保存在对象流中
+            if(out_num != NULL && pdf_name_eq(ctx, obj, PDF_NAME(Pages)) /*&& parent == NULL*/)
+            {
+                *out_num = 1;
+            }
+
             // 交叉引用表
 			if (!pdf_is_indirect(ctx, obj) && pdf_name_eq(ctx, obj, PDF_NAME(XRef)))
 			{
@@ -165,6 +176,7 @@ pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stm
 		}
 
 		pdf_drop_obj(ctx, dict);
+		pdf_drop_obj(ctx, parent);
 	}
 
 	while ( tok != PDF_TOK_STREAM &&
@@ -252,6 +264,12 @@ atobjend:
 	return tok;
 }
 
+/**
+ * 修复对象流 对象
+ * @param ctx
+ * @param doc
+ * @param stm_num 对象流 对象编号
+ */
 static void
 pdf_repair_obj_stm(fz_context *ctx, pdf_document *doc, int stm_num)
 {
@@ -264,16 +282,20 @@ pdf_repair_obj_stm(fz_context *ctx, pdf_document *doc, int stm_num)
 
 	fz_var(stm);
 
+    // 开辟缓存
 	pdf_lexbuf_init(ctx, &buf, PDF_LEXBUF_SMALL);
 
 	fz_try(ctx)
 	{
+        // 加载对象流 对象字典
 		obj = pdf_load_object(ctx, doc, stm_num);
 
+        // 对象流中对象个数
 		count = pdf_dict_get_int(ctx, obj, PDF_NAME(N));
 
 		pdf_drop_obj(ctx, obj);
 
+        // 解码对象流
 		stm = pdf_open_stream_number(ctx, doc, stm_num);
 
 		for (i = 0; i < count; i++)
@@ -284,6 +306,7 @@ pdf_repair_obj_stm(fz_context *ctx, pdf_document *doc, int stm_num)
 			if (tok != PDF_TOK_INT)
 				fz_throw(ctx, FZ_ERROR_FORMAT, "corrupt object stream (%d 0 R)", stm_num);
 
+            // 对象编号
 			n = buf.i;
 			if (n < 0)
 			{
@@ -296,7 +319,9 @@ pdf_repair_obj_stm(fz_context *ctx, pdf_document *doc, int stm_num)
 				continue;
 			}
 
+            // 从交叉引用表中获取/开辟对象空间，返回num对象编号的内存空间(未设置信息)，用于保存对象信息
 			entry = pdf_get_populating_xref_entry(ctx, doc, n);
+            // 对象所属的对象流对象
 			entry->ofs = stm_num;
 			entry->gen = i;
 			entry->num = n;
@@ -305,6 +330,7 @@ pdf_repair_obj_stm(fz_context *ctx, pdf_document *doc, int stm_num)
 			entry->obj = NULL;
 			entry->type = 'o';
 
+            // 相对于第一个对象的对象偏移量,暂未使用
 			tok = pdf_lex(ctx, stm, &buf);
 			if (tok != PDF_TOK_INT)
 				fz_throw(ctx, FZ_ERROR_FORMAT, "corrupt object stream (%d 0 R)", stm_num);
@@ -383,6 +409,11 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 	pdf_lexbuf *buf = &doc->lexbuf.base;
 	int num_roots = 0;
 	int max_roots = 0;
+    int is_caj = 0;
+    int is_pages = 0;
+    int num_catalog = 0;
+    int num_pages = 0;
+    unsigned int addr_ptr = 0;
 
 	fz_var(encrypt);
 	fz_var(id);
@@ -434,18 +465,45 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 					fz_seek(ctx, doc->file, (int64_t)(j + 8), 0); /* skip "%PDF-X.Y" */
 					break;
 				}
+                // caj格式
+                if (memcmp(&buf->scratch[j], "CAJ", 3) == 0)
+                {
+                    is_caj = 1;
+                    addr_ptr = *((int *)&buf->scratch[0x14]);
+                    __android_log_print(ANDROID_LOG_ERROR, "xzc", "addr_ptr = %d", addr_ptr);
+                    /*
+                    addr_ptr = *((unsigned char *)&buf->scratch[0x14]);
+                    addr_ptr = addr_ptr | *((unsigned char *)&buf->scratch[0x15]) << 1;
+                    addr_ptr = addr_ptr | *((unsigned char *)&buf->scratch[0x16]) << 2;
+                    addr_ptr = addr_ptr | *((unsigned char *)&buf->scratch[0x17]) << 3;
+                    */
+
+                    fz_seek(ctx, doc->file, addr_ptr, 0);
+                    n = fz_read(ctx, doc->file, (unsigned char *)buf->scratch, 4);
+                    __android_log_print(ANDROID_LOG_ERROR, "xzc", "n = %d", n);
+                    if(n >= 4)
+                    {
+                        addr_ptr = *((int *)&buf->scratch[0]);
+                        __android_log_print(ANDROID_LOG_ERROR, "xzc", "addr_ptr = %d", addr_ptr);
+                        fz_seek(ctx, doc->file, addr_ptr, 0);
+                    }
+                    break;
+                }
 			}
 		}
 
-		/* skip comment line after version marker since some generators
-		 * forget to terminate the comment with a newline */
-        // 跳过版本标记后的注释行，因为有些生成器忘记用换行符终止注释
-		c = fz_read_byte(ctx, doc->file);
-		while (c >= 0 && (c == ' ' || c == '%'))
-			c = fz_read_byte(ctx, doc->file);
-		if (c != EOF)
-            // 回退一个字节
-			fz_unread_byte(ctx, doc->file);
+        if(!is_caj)
+        {
+            /* skip comment line after version marker since some generators
+		     * forget to terminate the comment with a newline */
+            // 跳过版本标记后的注释行，因为有些生成器忘记用换行符终止注释
+            c = fz_read_byte(ctx, doc->file);
+            while (c >= 0 && (c == ' ' || c == '%'))
+                c = fz_read_byte(ctx, doc->file);
+            if (c != EOF)
+                // 回退一个字节
+                fz_unread_byte(ctx, doc->file);
+        }
 
         // 文档body中 对象解析
 		while (1)
@@ -506,10 +564,12 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 					stm_len = 0;
                     // 对象偏移量
 					stm_ofs = 0;
+                    is_pages = 0;
                     // 修复对象，即 解析对象字典, 获取对象偏移量、长度，并没有解码流
                     // 返回下一个关键字，即下一个对象开始标记
-					tok = pdf_repair_obj(ctx, doc, buf, &stm_ofs, &stm_len, &encrypt, &id, NULL, &tmpofs, &root);
+					tok = pdf_repair_obj(ctx, doc, buf, &stm_ofs, &stm_len, &encrypt, &id, NULL, &tmpofs, &root,&is_pages);
                     // trailer中Root字段，即 Catalog对象
+                    // 没有该字段打不开，造一个Catalog对象，并赋值给Root 即可
 					if (root)
 						add_root(ctx, root, &roots, &num_roots, &max_roots);
 				}
@@ -554,6 +614,12 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 				list[listlen].stm_len = stm_len;
 				listlen ++;
 
+                if(is_pages == 1)
+                {
+                    num_pages = num;
+                }
+
+                // 计算最大对象编号
 				if (num > maxnum)
 					maxnum = num;
 
@@ -634,6 +700,19 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 			}
 		}
 
+        // 添加目录对象
+        // 对象编号 maxnum + 1
+        if(is_caj)
+        {
+            ++maxnum;
+            list[listlen].num = num_catalog = maxnum;
+            list[listlen].gen = 0;
+            list[listlen].ofs = 0;
+            list[listlen].stm_ofs = 0;
+            list[listlen].stm_len = 0;
+            listlen ++;
+        }
+
 		if (listlen == 0)
 			fz_throw(ctx, FZ_ERROR_FORMAT, "no objects found");
 
@@ -645,13 +724,38 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 		*/
 		/* Ensure that the first xref table is a 'solid' one from
 		 * 0 to maxnum. */
+        // 交叉引用表
         // 确保多个交叉引用表，合并到一个表
 		pdf_ensure_solid_xref(ctx, doc, maxnum);
+
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "num_pages = %d", num_pages);
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "num_catalog = %d", num_catalog);
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "maxnum = %d", maxnum);
+
+        if(is_caj)
+        {
+            if(num_catalog > 0 && num_pages > 0)
+            {
+                // pdf_cache_object对象之前,提前给obj赋值
+                entry = pdf_get_xref_entry(ctx, doc, num_catalog);
+                __android_log_print(ANDROID_LOG_ERROR, "xzc", "is_caj,entry = %p", entry);
+                __android_log_print(ANDROID_LOG_ERROR, "xzc", "is_caj,entry->obj = %p", entry->obj);
+                if(entry->obj == NULL)
+                {
+                    entry->obj = pdf_new_dict(ctx, doc, 2);
+                    pdf_dict_put(ctx, entry->obj, PDF_NAME(Type), PDF_NAME(Catalog));
+                    pdf_dict_put_drop(ctx, entry->obj, PDF_NAME(Pages), pdf_new_indirect(ctx, doc, num_pages, 0));
+                }
+            }
+        }
 
         // 设置对象状态
 		for (i = 1; i < maxnum; i++)
 		{
+            // 从交叉引用表中获取/开辟对象空间，返回num对象编号的内存空间(未设置信息)，用于保存对象信息
 			entry = pdf_get_populating_xref_entry(ctx, doc, i);
+
+            // 对象字典有值,说明是在用对象
 			if (entry->obj != NULL)
 				continue;
 			entry->type = 'f';
@@ -693,6 +797,7 @@ pdf_repair_xref(fz_context *ctx, pdf_document *doc)
 			}
 		}
 
+        // 交叉引用表中，第一个对象不用
 		entry = pdf_get_populating_xref_entry(ctx, doc, 0);
 		entry->type = 'f';
 		entry->ofs = 0;
@@ -813,13 +918,16 @@ pdf_repair_obj_stms(fz_context *ctx, pdf_document *doc)
 	{
 		pdf_xref_entry *entry = pdf_get_populating_xref_entry(ctx, doc, i);
 
+        // 对象流 对象
 		if (entry->stm_ofs)
 		{
-			dict = pdf_load_object(ctx, doc, i);
+			// 对象字典
+            dict = pdf_load_object(ctx, doc, i);
 			fz_try(ctx)
 			{
 				if (pdf_name_eq(ctx, pdf_dict_get(ctx, dict, PDF_NAME(Type)), PDF_NAME(ObjStm)))
-					pdf_repair_obj_stm(ctx, doc, i);
+					// 修复对象流对象, 即 将对象流中的对象添加到交叉引用表中
+                    pdf_repair_obj_stm(ctx, doc, i);
 			}
 			fz_always(ctx)
 				pdf_drop_obj(ctx, dict);
@@ -833,6 +941,8 @@ pdf_repair_obj_stms(fz_context *ctx, pdf_document *doc)
 	}
 
 	/* Ensure that streamed objects reside inside a known non-streamed object */
+    // 确保流对象驻留在已知的非流对象内
+    // 对象流对象不可用了, 将对象流中的子对象也设置为不可以
 	for (i = 0; i < xref_len; i++)
 	{
 		pdf_xref_entry *entry = pdf_get_populating_xref_entry(ctx, doc, i);

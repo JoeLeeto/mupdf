@@ -64,7 +64,7 @@ pdf_obj *pdf_add_new_array(fz_context *ctx, pdf_document *doc, int initial);
 
 typedef struct
 {
-    // 对象状态 0 未设置, f 未使用, n 在使用, o 对象流
+    // 对象状态 0 未设置, f 未使用, n 在使用, o 对象流(即 对象包含在对象流对象中,具体对象流对象编号为ofs)
 	char type;		/* 0=unset (f)ree i(n)use (o)bjstm */
 	unsigned char marked;	/* marked to keep alive with pdf_mark_xref */
     // 生成编号
@@ -247,7 +247,7 @@ void pdf_mark_xref(fz_context *ctx, pdf_document *doc);
 void pdf_clear_xref(fz_context *ctx, pdf_document *doc);
 void pdf_clear_xref_to_mark(fz_context *ctx, pdf_document *doc);
 
-int pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stmofsp, int64_t *stmlenp, pdf_obj **encrypt, pdf_obj **id, pdf_obj **page, int64_t *tmpofs, pdf_obj **root);
+int pdf_repair_obj(fz_context *ctx, pdf_document *doc, pdf_lexbuf *buf, int64_t *stmofsp, int64_t *stmlenp, pdf_obj **encrypt, pdf_obj **id, pdf_obj **page, int64_t *tmpofs, pdf_obj **root,int * num);
 
 pdf_obj *pdf_progressive_advance(fz_context *ctx, pdf_document *doc, int pagenum);
 

@@ -230,6 +230,7 @@ ensure_solid_xref(fz_context *ctx, pdf_document *doc, int num, int which)
 	pdf_xref_subsec *sub = xref->subsec;
 	pdf_xref_subsec *new_sub;
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "ensure_solid_xref num = %d,num_objects = %d", num,xref->num_objects);
 	if (num < xref->num_objects)
 		num = xref->num_objects;
 
@@ -293,11 +294,20 @@ pdf_get_local_xref_entry(fz_context *ctx, pdf_document *doc, int num)
 		return &sub->table[num - sub->start];
 
 	/* Expand the xref so we can return a pointer. */
+    // 扩容交叉引用表
 	resize_xref_sub(ctx, xref, 0, num+1);
 	sub = xref->subsec;
+    // 返回num对象编号的内存空间(未设置信息)，用于保存对象信息
 	return &sub->table[num - sub->start];
 }
 
+/**
+ * 从交叉引用表中获取/开辟对象空间，返回num对象编号的内存空间(未设置信息)，用于保存对象信息
+ * @param ctx
+ * @param doc
+ * @param num
+ * @return
+ */
 pdf_xref_entry *pdf_get_populating_xref_entry(fz_context *ctx, pdf_document *doc, int num)
 {
 	/* Return an entry within the xref currently being populated */
@@ -725,6 +735,7 @@ int pdf_xref_obj_is_unsaved_signature(pdf_document *doc, pdf_obj *obj)
 void pdf_ensure_solid_xref(fz_context *ctx, pdf_document *doc, int num)
 {
 	if (doc->num_xref_sections == 0)
+        // 新建一个交叉引用表
 		pdf_populate_next_xref_level(ctx, doc);
 
 	ensure_solid_xref(ctx, doc, num, 0);
@@ -2048,10 +2059,11 @@ pdf_init_document(fz_context *ctx, pdf_document *doc)
 		if (repaired)
 		{
             __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_obj_stms start");
-            // 修复交叉引用表流
+            // 修复对象流对象, 即 将对象流中的对象添加到交叉引用表中
 			pdf_repair_obj_stms(ctx, doc);
             __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_obj_stms end");
             __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_trailer start");
+            // 修复trailer,找到Catalog对象,赋值给Root字段
 			pdf_repair_trailer(ctx, doc);
             __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_trailer end");
 		}
@@ -2074,6 +2086,8 @@ void pdf_repair_trailer(fz_context *ctx, pdf_document *doc)
 	hasroot = (pdf_dict_get(ctx, pdf_trailer(ctx, doc), PDF_NAME(Root)) != NULL);
 	hasinfo = (pdf_dict_get(ctx, pdf_trailer(ctx, doc), PDF_NAME(Info)) != NULL);
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_trailer hasroot = %d",hasroot);
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_repair_trailer hasinfo = %d",hasinfo);
 	fz_var(dict);
 
 	fz_try(ctx)
@@ -2082,6 +2096,9 @@ void pdf_repair_trailer(fz_context *ctx, pdf_document *doc)
 		 * newer objects if there are multiple instances of Info and
 		 * Root objects.
 		 */
+        /* 从末尾扫描，这样我们就有更好的机会找到
+         * 如果有多个 Info 实例和Root 对象，则找到较新的对象。
+         */
 		for (i = xref_len - 1; i > 0 && (!hasinfo || !hasroot); --i)
 		{
 			pdf_xref_entry *entry = pdf_get_xref_entry_no_null(ctx, doc, i);
@@ -2101,12 +2118,15 @@ void pdf_repair_trailer(fz_context *ctx, pdf_document *doc)
 				continue;
 			}
 
+            // 修复目录 Catalog,赋值给Root字段
 			if (!hasroot)
 			{
 				obj = pdf_dict_get(ctx, dict, PDF_NAME(Type));
 				if (obj == PDF_NAME(Catalog))
 				{
-					nobj = pdf_new_indirect(ctx, doc, i, 0);
+					// 创建一个间接对象
+                    nobj = pdf_new_indirect(ctx, doc, i, 0);
+                    // 设置trailer中Root字段值，并释放nobj
 					pdf_dict_put_drop(ctx, pdf_trailer(ctx, doc), PDF_NAME(Root), nobj);
 					hasroot = 1;
 				}
@@ -2592,7 +2612,7 @@ pdf_obj_read(fz_context *ctx, pdf_document *doc, int64_t *offset, int *nump, pdf
 	 * whenever we read an object it should just go into the
 	 * previous xref.
 	 */
-	tok = pdf_repair_obj(ctx, doc, buf, &stmofs, NULL, NULL, NULL, page, &newtmpofs, NULL);
+	tok = pdf_repair_obj(ctx, doc, buf, &stmofs, NULL, NULL, NULL, page, &newtmpofs, NULL,NULL);
 
 	do /* So we can break out of it */
 	{
@@ -2813,7 +2833,7 @@ object_updated:
 
 		fz_try(ctx)
 		{
-            // 解析直接对象, 返回直接对象的字典 内容流未处理,只保存了内容流的位置偏移量
+            // 解析直接对象, 返回直接对象的【【字典】】 内容流未处理,只保存了内容流的位置偏移量
 			x->obj = pdf_parse_ind_obj(ctx, doc, doc->file,
 					&rnum, &rgen, &x->stm_ofs, &try_repair);
 		}
@@ -2857,7 +2877,14 @@ perform_repair:
 				fz_rethrow_if(ctx, FZ_ERROR_REPAIRED);
 				fz_report_error(ctx);
 				if (rnum == num)
-					fz_throw(ctx, FZ_ERROR_FORMAT, "cannot parse object (%d 0 R)", num);
+                {
+                    const int max_frames = 20;
+                    void* buffer[max_frames];
+
+                    capture_backtrace(buffer, max_frames);
+                    print_backtrace(buffer, max_frames);
+                    fz_throw(ctx, FZ_ERROR_FORMAT, "cannot parse object (%d 0 R)", num);
+                }
 				else
 					fz_throw(ctx, FZ_ERROR_FORMAT, "found object (%d 0 R) instead of (%d 0 R)", rnum, num);
 			}
@@ -3830,7 +3857,7 @@ pdf_load_hint_object(fz_context *ctx, pdf_document *doc)
 			tok = pdf_lex(ctx, doc->file, buf);
 			if (tok != PDF_TOK_OBJ)
 				break;
-			(void)pdf_repair_obj(ctx, doc, buf, NULL, NULL, NULL, NULL, &page, NULL, NULL);
+			(void)pdf_repair_obj(ctx, doc, buf, NULL, NULL, NULL, NULL, &page, NULL, NULL,NULL);
 			pdf_load_hints(ctx, doc, num);
 		}
 	}
@@ -4002,6 +4029,11 @@ pdf_add_stream(fz_context *ctx, pdf_document *doc, fz_buffer *buf, pdf_obj *obj,
 	return ind;
 }
 
+/**
+ * 创建一个pdf文件
+ * @param ctx
+ * @return
+ */
 pdf_document *pdf_create_document(fz_context *ctx)
 {
 	pdf_document *doc;
@@ -4022,11 +4054,18 @@ pdf_document *pdf_create_document(fz_context *ctx)
 		doc->disallow_new_increments = 0;
 		pdf_get_populating_xref_entry(ctx, doc, 0);
 
+        // 创建trailer，并添加字段
 		trailer = pdf_new_dict(ctx, doc, 2);
 		pdf_dict_put_int(ctx, trailer, PDF_NAME(Size), 3);
+        // 新建 root 对象
 		pdf_dict_put_drop(ctx, trailer, PDF_NAME(Root), root = pdf_add_new_dict(ctx, doc, 2));
+
+        // 往root添加目录对象
 		pdf_dict_put(ctx, root, PDF_NAME(Type), PDF_NAME(Catalog));
+        // 新建 pages 对象
 		pdf_dict_put_drop(ctx, root, PDF_NAME(Pages), pages = pdf_add_new_dict(ctx, doc, 3));
+
+        // 往pages 对象 添加字段
 		pdf_dict_put(ctx, pages, PDF_NAME(Type), PDF_NAME(Pages));
 		pdf_dict_put_int(ctx, pages, PDF_NAME(Count), 0);
 		pdf_dict_put_array(ctx, pages, PDF_NAME(Kids), 1);
