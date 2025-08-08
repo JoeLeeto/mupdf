@@ -692,6 +692,7 @@ pdf_parse_dict(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *
 			if (tok != PDF_TOK_NAME)
 				fz_throw(ctx, FZ_ERROR_SYNTAX, "invalid key in dict");
 
+            // 字典 key
             // 创建 pdf_obj_name 对象,
 			key = pdf_new_name(ctx, buf->scratch);
 
@@ -772,9 +773,11 @@ pdf_parse_dict(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *
 pdf_obj *
 pdf_parse_stm_obj(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbuf *buf)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_parse_stm_obj,start");
 	pdf_token tok;
 
-	tok = pdf_lex(ctx, file, buf);
+	// 解码对象流, 并解析关键字, 比较耗时
+    tok = pdf_lex(ctx, file, buf);
 
     __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_parse_stm_obj,start,tok = %d",tok);
 	switch (tok)
@@ -782,6 +785,7 @@ pdf_parse_stm_obj(fz_context *ctx, pdf_document *doc, fz_stream *file, pdf_lexbu
 	case PDF_TOK_OPEN_ARRAY:
 		return pdf_parse_array(ctx, doc, file, buf);
 	case PDF_TOK_OPEN_DICT:
+        // 解析字典
 		return pdf_parse_dict(ctx, doc, file, buf);
 	case PDF_TOK_NAME: return pdf_new_name(ctx, buf->scratch);
 	case PDF_TOK_REAL: return pdf_new_real(ctx, buf->f);

@@ -1169,7 +1169,7 @@ pdf_process_raw_contents(fz_context *ctx, pdf_processor *proc, pdf_document *doc
         //   构建解码器,返回待解码功能的流
         //   有加密, 则先解密流内容
 		stm = pdf_open_contents_stream(ctx, doc, stmobj);
-        // 处理页面Contents字段
+        // 处理页面Contents字段,即解析pdf指令,渲染内容
 		pdf_process_stream(ctx, proc, &csi, stm);
 		pdf_process_end(ctx, proc, &csi);
 	}
@@ -1188,14 +1188,53 @@ pdf_process_raw_contents(fz_context *ctx, pdf_processor *proc, pdf_document *doc
 	}
 }
 /**
- * 处理页面内容
+ * 处理contents内容流中的内容，即 对象的Contents字段内容
  * @param ctx
- * @param proc
+ * @param proc pdf执行处理器
  * @param doc
  * @param rdb   PDF 页面Resources字段
- * @param stmobj     PDF 页面Contents字段
+ * @param stmobj     PDF 页面Contents字段，内容流，即要渲染的内容
  * @param cookie
  * @param out_res
+
+
+渲染页面内容,渲染过程中,用到啥对象就去加载啥对象,并渲染对象内容
+0   capture_backtrace (relative addr: 0x4a14ac)
+1   pdf_cache_object (relative addr: 0x6c53bc)
+2   pdf_resolve_indirect (relative addr: 0x6c4ee0)
+3   pdf_resolve_indirect_chain (relative addr: 0x6c670c)
+4   pdf_is_dict (relative addr: 0x65fdf0)
+5   pdf_load_shading_dict (relative addr: 0x69b4a8)
+6   pdf_load_shading (relative addr: 0x69b0bc)
+7   pdf_process_SC (relative addr: 0x64d178)
+8   pdf_process_keyword (relative addr: 0x64b4dc)
+9   pdf_process_stream (relative addr: 0x649028)
+10  pdf_process_raw_contents (relative addr: 0x6487d0)
+11  pdf_process_contents (relative addr: 0x6494e4)
+12  pdf_run_xobject (relative addr: 0x693a40)   渲染xobject的内容
+13  begin_softmask (relative addr: 0x693168)
+14  pdf_begin_group (relative addr: 0x692360)
+15  pdf_show_path (relative addr: 0x694170)
+16  pdf_run_fstar (relative addr: 0x68f194)
+17  pdf_process_keyword (relative addr: 0x64acec)
+18  pdf_process_stream (relative addr: 0x649028)
+19  pdf_process_raw_contents (relative addr: 0x6487d0)
+20  pdf_process_contents (relative addr: 0x6494e4)
+21  pdf_show_pattern (relative addr: 0x692940)  渲染pattern的内容
+22  pdf_show_path (relative addr: 0x694340)
+23  pdf_run_f (relative addr: 0x68f150)
+24  pdf_process_keyword (relative addr: 0x64acc4)
+25  pdf_process_stream (relative addr: 0x649028)
+26  pdf_process_raw_contents (relative addr: 0x6487d0)
+27  pdf_process_contents (relative addr: 0x6494e4)
+28  pdf_run_page_contents_with_usage_imp (relative addr: 0x68b6e4)
+29  pdf_run_page_contents_with_usage (relative addr: 0x68af10)
+30  pdf_run_page_contents (relative addr: 0x68b88c)
+31  pdf_run_page_contents_imp (relative addr: 0x6861cc)
+32  fz_run_page_contents (relative addr: 0x4f6e20)
+33  fz_run_page (relative addr: 0x4f7110)
+34  fz_new_display_list_from_page (relative addr: 0x5d3058)
+35  Java_com_artifex_mupdf_fitz_Page_toDisplayList (relative addr: 0x4ad2bc)
  */
 void
 pdf_process_contents(fz_context *ctx, pdf_processor *proc, pdf_document *doc, pdf_obj *rdb, pdf_obj *stmobj, fz_cookie *cookie, pdf_obj **out_res)

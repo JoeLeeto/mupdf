@@ -399,6 +399,13 @@ void fz_skip_space(fz_context *ctx, fz_stream *stm);
 	read and write pointers. This number is guaranteed only to be 0
 	if we have hit EOF. The number of bytes returned here need have
 	no relation to max (could be larger, could be smaller).
+
+ 询问给定流中有多少字节可立即使用。
+
+stm：要读取的流。
+max：底层流的提示；我们确定要读取的最大字节数。如果您不知道这个数字，请输入 1。
+
+返回读写指针之间可立即使用的字节数。只有在到达 EOF 时，此数字才保证为 0。此处返回的字节数与 max 无关（可能更大，也可能更小）。
 */
 static inline size_t fz_available(fz_context *ctx, fz_stream *stm, size_t max)
 {

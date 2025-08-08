@@ -96,6 +96,8 @@ int pdf_objcmp_deep(fz_context *ctx, pdf_obj *a, pdf_obj *b);
 
 int pdf_name_eq(fz_context *ctx, pdf_obj *a, pdf_obj *b);
 
+char *pdf_objkindstr(pdf_obj *obj);
+
 int pdf_obj_marked(fz_context *ctx, pdf_obj *obj);
 int pdf_mark_obj(fz_context *ctx, pdf_obj *obj);
 void pdf_unmark_obj(fz_context *ctx, pdf_obj *obj);

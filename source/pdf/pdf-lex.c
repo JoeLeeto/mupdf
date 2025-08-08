@@ -639,6 +639,7 @@ pdf_lex(fz_context *ctx, fz_stream *f, pdf_lexbuf *buf)
 			return lex_number(ctx, f, buf, c);
 		default: /* isregular: !isdelim && !iswhite && c != EOF */
 			fz_unread_byte(ctx, f);
+            // 读取名称
 			lex_name(ctx, f, buf);
             // 读取关键字
 			return pdf_token_from_keyword(buf->scratch);

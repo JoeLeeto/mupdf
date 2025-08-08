@@ -503,6 +503,7 @@ pdf_resources_use_blending(fz_context *ctx, pdf_obj *rdb, pdf_cycle_list *cycle_
 		return useBM;
 
 	/* stop on cyclic resource dependencies */
+    // 停止资源循环依赖
 	if (pdf_cycle(ctx, &cycle, cycle_up, rdb))
 		return 0;
 
@@ -1465,6 +1466,7 @@ pdf_load_page_imp(fz_context *ctx, fz_document *doc_, int chapter, int number)
         // 透明组XObject:子类型Transparency
 		if (pdf_name_eq(ctx, pdf_dict_getp(ctx, pageobj, "Group/S"), PDF_NAME(Transparency)))
 			page->transparency = 1;
+        // 是否使用混合, 即 资源字典中是否含有ExtGState、Pattern、XObject字段
 		else if (pdf_resources_use_blending(ctx, resources, NULL))
 			page->transparency = 1;
         // 指示图像是套印（true）还是镂空(false)在其他分色上的底层标记
@@ -1480,6 +1482,7 @@ pdf_load_page_imp(fz_context *ctx, fz_document *doc_, int chapter, int number)
 				ap = pdf_annot_ap(ctx, annot);
 				if (!ap)
 					break;
+                // 注释是否使用混合、套印
 				res = pdf_xobject_resources(ctx, ap);
 				if (pdf_resources_use_blending(ctx, res, NULL))
 					page->transparency = 1;
@@ -1497,6 +1500,7 @@ pdf_load_page_imp(fz_context *ctx, fz_document *doc_, int chapter, int number)
 			{
 				pdf_obj *ap;
 				pdf_obj *res;
+                // 小部件是否使用混合、套印
 				pdf_annot_push_local_xref(ctx, annot);
 				ap = pdf_annot_ap(ctx, annot);
 				if (!ap)

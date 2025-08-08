@@ -476,6 +476,12 @@ const char *pdf_to_name(fz_context *ctx, pdf_obj *obj)
 	return "";
 }
 
+/**
+ * pdf字符串对象 的字符
+ * @param ctx
+ * @param obj
+ * @return
+ */
 char *pdf_to_str_buf(fz_context *ctx, pdf_obj *obj)
 {
 	RESOLVE(obj);
@@ -797,7 +803,12 @@ int pdf_name_eq(fz_context *ctx, pdf_obj *a, pdf_obj *b)
 	return 0;
 }
 
-static char *
+/**
+ * 返回对象类型 字符串
+ * @param obj
+ * @return
+ */
+char *
 pdf_objkindstr(pdf_obj *obj)
 {
 	if (obj == PDF_NULL)

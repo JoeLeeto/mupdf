@@ -2386,7 +2386,7 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 		found = 0;
         found_index = -1;
 
-        // 打开该对象流num
+        // 打开该对象流num,新建对象流解压流
 		stm = pdf_open_stream_number(ctx, doc, num);
         // 对象流中 第一行是对象编号、对象偏移量
         // 优化点，找到目标对象就返回i，不遍历其他对象
@@ -2442,10 +2442,10 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 			else
 				length = UINT64_MAX;
 
-            // 截取对象流中 某一对象的数据区，创建新的读取流
+            // 截取对象流中 某一对象的数据区，创建新的读取流  null_filter
 			sub = fz_open_null_filter(ctx, stm, length, offset);
 
-            // 解析对象流中的单个对象
+            // 解析对象流中的单个对象,比较耗时
 			obj = pdf_parse_stm_obj(ctx, doc, sub, buf);
             // 对象解析完毕，是否临时流
 			fz_drop_stream(ctx, sub);
@@ -2836,6 +2836,17 @@ object_updated:
             // 解析直接对象, 返回直接对象的【【字典】】 内容流未处理,只保存了内容流的位置偏移量
 			x->obj = pdf_parse_ind_obj(ctx, doc, doc->file,
 					&rnum, &rgen, &x->stm_ofs, &try_repair);
+            pdf_obj *type = pdf_dict_get(ctx, x->obj, PDF_NAME(Type));
+            if(type != NULL)
+            {
+                // 不完整类型
+                // object.h 头文件中只声明了pdf_obj,没有定义pdf_obj,pdf-object.c中定义了,
+                // 但没有include进来,只能用pdf-object.c定义的方法(类也在该文件里面定义,方法定义中可以使用类)操作类
+                //__android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_cache_object,Type = %c",x->obj->kind);
+
+                //__android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_cache_object,Type = %s",pdf_objkindstr(type));
+                //__android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_cache_object,Type = %s",pdf_to_name(ctx,type));
+            }
 		}
 		fz_catch(ctx)
 		{

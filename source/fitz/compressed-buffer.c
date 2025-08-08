@@ -133,7 +133,9 @@ fz_open_image_decomp_stream(fz_context *ctx, fz_stream *tail, fz_compression_par
 			head = fz_open_rld(ctx, tail);
 			break;
 
+            // FlateDecode 压缩算法
 		case FZ_IMAGE_FLATE:
+            // 打开
 			head = fz_open_flated(ctx, tail, 15);
 			if (params->u.flate.predictor > 1)
 			{

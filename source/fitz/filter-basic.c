@@ -28,8 +28,11 @@
 
 struct null_filter
 {
+    // 源流
 	fz_stream *chain;
+    // 源流还剩多少字节
 	uint64_t remain;
+    // 源流读取偏移量
 	int64_t offset;
 	unsigned char buffer[4096];
 };
@@ -43,6 +46,7 @@ next_null(fz_context *ctx, fz_stream *stm, size_t max)
 	if (state->remain == 0)
 		return EOF;
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "next_null,offset = %lld",state->offset);
 	fz_seek(ctx, state->chain, state->offset, 0);
 	n = fz_available(ctx, state->chain, max);
 	if (n == 0)
@@ -292,6 +296,27 @@ close_endstream(fz_context *ctx, void *state_)
 	fz_free(ctx, state);
 }
 
+static void seek_endstream(fz_context *ctx, fz_stream *stm, int64_t offset, int whence)
+{
+    struct endstream_filter *state = stm->state;
+    fz_stream *chain = state->chain;
+    // 没有实现seek,通过读的方式seek
+    if(chain->seek == NULL)
+    {
+        fz_seek(ctx, chain, offset, whence);
+        return;
+    }
+    chain->seek(ctx,chain,offset,whence);
+
+    state->offset = offset;
+    state->extras = 0;
+
+    stm->rp = state->buffer;
+    stm->wp = state->buffer;
+    stm->pos = 0;
+
+}
+
 fz_stream *
 fz_open_endstream_filter(fz_context *ctx, fz_stream *chain, uint64_t len, int64_t offset)
 {
@@ -303,8 +328,10 @@ fz_open_endstream_filter(fz_context *ctx, fz_stream *chain, uint64_t len, int64_
 	state->offset = offset;
 	state->extras = 0;
 	state->size = END_CHECK_SIZE >> 1; /* size is doubled first thing when used */
-
-	return fz_new_stream(ctx, state, next_endstream, close_endstream);
+    fz_stream *stm = fz_new_stream(ctx, state, next_endstream, close_endstream);
+    // seek还有问题,暂时不用
+    //stm->seek = seek_endstream;
+	return stm;
 }
 
 /* concat filter */

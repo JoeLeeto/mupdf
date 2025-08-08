@@ -148,16 +148,16 @@ enum
 {
 	FZ_IMAGE_UNKNOWN = 0,
 
-	/* Uncompressed samples */
+	/* Uncompressed samples 未压缩*/
 	FZ_IMAGE_RAW,
 
-	/* Compressed samples */
+	/* Compressed samples 压缩算法*/
 	FZ_IMAGE_FAX,
 	FZ_IMAGE_FLATE,
 	FZ_IMAGE_LZW,
 	FZ_IMAGE_RLD,
 
-	/* Full image formats */
+	/* Full image formats 图片压缩算法*/
 	FZ_IMAGE_BMP,
 	FZ_IMAGE_GIF,
 	FZ_IMAGE_JBIG2,

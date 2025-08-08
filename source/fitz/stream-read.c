@@ -191,13 +191,48 @@ fz_seek(fz_context *ctx, fz_stream *stm, int64_t offset, int whence)
 		if (offset < 0)
 			fz_warn(ctx, "cannot seek backwards");
 		/* dog slow, but rare enough */
-		while (offset-- > 0)
+        /*
+0   capture_backtrace (relative addr: 0x4a1594)
+1   next_flated (relative addr: 0x556cec)
+2   fz_read_byte (relative addr: 0x5c5330)
+3   fz_seek (relative addr: 0x5c5670)
+4   next_null (relative addr: 0x565578)
+5   fz_read_byte (relative addr: 0x655da0)
+6   pdf_lex (relative addr: 0x655b04)
+7   pdf_parse_stm_obj (relative addr: 0x689978)
+8   pdf_load_obj_stm (relative addr: 0x6c62f8)
+9   pdf_cache_object (relative addr: 0x6c5980)
+10  pdf_resolve_indirect (relative addr: 0x6c5140)
+11  pdf_resolve_indirect_chain (relative addr: 0x6c696c)
+12  pdf_dict_get (relative addr: 0x66469c)
+13  pdf_lookup_number_imp (relative addr: 0x65eedc)
+14  pdf_lookup_number_imp (relative addr: 0x65ef84)
+15  pdf_lookup_number (relative addr: 0x65f1b4)
+16  pdf_new_run_processor (relative addr: 0x68e3d8)
+17   (relative addr: 0x68b8d8)
+18  pdf_run_page_contents_with_usage (relative addr: 0x68b0ec)
+19  pdf_run_page_contents (relative addr: 0x68baa4)
+20   (relative addr: 0x686388)
+21  fz_run_page_contents (relative addr: 0x4f6f08)
+22  fz_run_page (relative addr: 0x4f71f8)
+23  fz_new_display_list_from_page (relative addr: 0x5d3214)
+24  Java_com_artifex_mupdf_fitz_Page_toDisplayList (relative addr: 0x4ad3a4)
+         */
+        // 重大优化点：实现各个包装流的seek，比通过读的方式seek 节约很多时间
+        int64_t min = offset;
+        while (offset-- > 0)
 		{
+            // 导致拼命解压对象流
 			if (fz_read_byte(ctx, stm) == EOF)
 			{
 				fz_warn(ctx, "seek failed");
 				break;
 			}
+            min = stm->wp - stm->rp > offset?offset:stm->wp - stm->rp;
+            // 提速
+            offset -= min;
+            // 直接跳过读取
+            stm->rp = stm->rp + min;
 		}
 	}
 	else

@@ -239,16 +239,22 @@ pdf_run_page_contents_with_usage_imp(fz_context *ctx, pdf_document *doc, pdf_pag
         }
 // 去水印 end
 
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_run_page_contents_with_usage_imp page->transparency = %d", page->transparency);
 		if (page->transparency)
 		{
+            // 加载page的Group字段
 			pdf_obj *group = pdf_page_group(ctx, page);
+
+            __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_run_page_contents_with_usage_imp group = %p", group);
 
 			if (group)
 			{
+                // 颜色空间
 				pdf_obj *cs = pdf_dict_get(ctx, group, PDF_NAME(CS));
 				if (cs)
 				{
 					fz_try(ctx)
+                    // 加载颜色空间
 						colorspace = pdf_load_colorspace(ctx, cs);
 					fz_catch(ctx)
 					{

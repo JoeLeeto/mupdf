@@ -184,6 +184,7 @@ build_compression_params(fz_context *ctx, pdf_obj *f, pdf_obj *p, fz_compression
 static fz_stream *
 build_filter(fz_context *ctx, fz_stream *chain, pdf_document *doc, pdf_obj *f, pdf_obj *p, int num, int gen, fz_compression_params *params, int might_be_image)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "build_filter,filters = %s",pdf_to_name(ctx,f));
 	fz_compression_params local_params;
 
 	local_params.u.jbig2.globals = NULL;
@@ -202,7 +203,10 @@ build_filter(fz_context *ctx, fz_stream *chain, pdf_document *doc, pdf_obj *f, p
 		return fz_open_memory(ctx, (unsigned char *)"", 0);
 	}
 
+    // 获取压缩参数
 	build_compression_params(ctx, f, p, params);
+
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "build_filter,type = %d",params->type);
 
 	/* If we were using params we were passed in, and we successfully
 	 * recognised the image type, we can use the existing filter and
@@ -222,6 +226,7 @@ build_filter(fz_context *ctx, fz_stream *chain, pdf_document *doc, pdf_obj *f, p
 		return stm;
 	}
 
+    // FlateDecode 走该分支
 	else if (params->type != FZ_IMAGE_RAW)
 		return fz_open_image_decomp_stream(ctx, chain, params, NULL);
 
@@ -341,7 +346,7 @@ pdf_open_raw_filter(fz_context *ctx, fz_stream *file_stm, pdf_document *doc, pdf
 	if (doc->crypt && !hascrypt)
 	{
 		fz_try(ctx)
-            // 解密
+            // 解密 流
 			crypt_stm = pdf_open_crypt(ctx, null_stm, doc->crypt, *orig_num, *orig_gen);
 		fz_always(ctx)
 			fz_drop_stream(ctx, null_stm);
@@ -373,7 +378,7 @@ pdf_open_filter(fz_context *ctx, pdf_document *doc, fz_stream *file_stm, pdf_obj
 {
     // 解码器名称
 	pdf_obj *filters = pdf_dict_geta(ctx, stmobj, PDF_NAME(Filter), PDF_NAME(F));
-    // 解码参数
+    // 解码参数,对象流没有该参数
 	pdf_obj *params = pdf_dict_geta(ctx, stmobj, PDF_NAME(DecodeParms), PDF_NAME(DP));
 	int orig_num, orig_gen;
 	fz_stream *rstm, *fstm;

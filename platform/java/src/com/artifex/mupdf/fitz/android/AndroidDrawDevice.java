@@ -42,11 +42,11 @@ public final class AndroidDrawDevice extends NativeDevice
 	/**
 	 *
 	 * @param bitmap
-	 * @param xOrigin 渲染起点
+	 * @param xOrigin 渲染起点,即渲染page中某一块内容
 	 * @param yOrigin
-	 * @param patchX0 Bitmap 范围
+	 * @param patchX0 Bitmap 范围，Bitmap 偏移量
 	 * @param patchY0
-	 * @param patchX1
+	 * @param patchX1 		Bitmap 宽高
 	 * @param patchY1
 	 * @param clear,是否清屏，即 是否将bitmap清屏，即清空(查看源码得知是将整个bitmap设置成白色)上一页的内容后再绘制当前页，
 	 *                  建议设置为true，不然page内容存在透明度时，前后两页内容混合，导致显示异常】】】】
