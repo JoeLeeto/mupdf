@@ -135,6 +135,11 @@ public class PDFDocument extends Document
 		return addStreamString(str, null, true);
 	}
 
+	/**
+	 * 直接使用内容流，往文档里面添加一个对象
+	 * @param str
+	 * @return
+	 */
 	public PDFObject addStream(String str) {
 		return addStreamString(str, null, false);
 	}
@@ -165,16 +170,39 @@ public class PDFDocument extends Document
 	 */
 	public native void insertPage(int at, PDFObject page);
 	public native void deletePage(int at);
+
+	/**
+	 * 添加图片
+	 * @param image
+	 * @return
+	 */
 	public native PDFObject addImage(Image image);
 
 	/**
 	 * 添加简单字体
 	 * @param font
-	 * @param encoding
+	 * @param encoding 编码类型,如：SIMPLE_ENCODING_LATIN
 	 * @return
 	 */
 	public native PDFObject addSimpleFont(Font font, int encoding);
+
+	/**
+	 * 使用内嵌字体
+	 * 中文字体支持
+	 * @param font 并没有使用
+	 * @param ordering 字体语言选择,具体看C代码实现
+	 * @param wmode 文字：0,水平排列; 1,垂直排列
+	 * @param serif 字体选择,具体看C代码实现
+	 * @return
+	 */
 	public native PDFObject addCJKFont(Font font, int ordering, int wmode, boolean serif);
+	public native boolean writingSupported(Font font);
+
+	/**
+	 * 添加 复合字体,即 Type0 字体
+	 * @param font
+	 * @return
+	 */
 	public native PDFObject addFont(Font font);
 	public native boolean hasUnsavedChanges();
 	public native boolean wasRepaired();
@@ -261,6 +289,12 @@ public class PDFDocument extends Document
 	public native void abandonOperation();
 
 	public native int getLanguage();
+
+	/**
+	 * 设置语言 , 如：LANGUAGE_zh_Hans
+	 * 没什么用,添加Lang字段而已
+	 * @param lang
+	 */
 	public native void setLanguage(int lang);
 
 	public native void setPageLabels(int index, int style, String prefix, int start);

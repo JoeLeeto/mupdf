@@ -97,6 +97,7 @@ pdf_store_item(fz_context *ctx, pdf_obj *key, void *val, size_t itemsize)
 void *
 pdf_find_item(fz_context *ctx, fz_store_drop_fn *drop, pdf_obj *key)
 {
+    // 缓存类型 pdf_obj_store_type,封装了key相关的操作函数
 	return fz_find_item(ctx, drop, key, &pdf_obj_store_type);
 }
 

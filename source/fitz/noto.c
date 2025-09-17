@@ -171,13 +171,17 @@ search_by_script_lang_strict(int *size, int *subfont, int script, int language)
 	if (subfont)
 		*subfont = 0;
 
+    // 变量内嵌字体集合 inbuilt_fonts
 	for (e = inbuilt_fonts; e->script != END_OF_DATA; e++)
 	{
+        // 对比脚本
 		if (script != ANY_SCRIPT && e->script != script)
 			continue;
+        // 对比语言
 		if (e->lang != language)
 			continue;
 		*size = INBUILT_SIZE(e);
+        // 找到了,获取字体名称
 		if (subfont)
 			*subfont = e->subfont;
 		return e->data;
@@ -186,11 +190,20 @@ search_by_script_lang_strict(int *size, int *subfont, int script, int language)
 	return *size = 0, NULL;
 }
 
+/**
+ * 通过script、language 查找内嵌字体
+ * @param size
+ * @param subfont  返回查找找的字体名称
+ * @param script
+ * @param language
+ * @return 返回字体数据
+ */
 static const unsigned char *
 search_by_script_lang(int *size, int *subfont, int script, int language)
 {
 	const unsigned char *result;
 	result = search_by_script_lang_strict(size, subfont, script, language);
+    // 没有找到 对应 语言的字体,则不设置语言,再找一次
 	if (!result && language != FZ_LANG_UNSET)
 		result = search_by_script_lang_strict(size, subfont, script, FZ_LANG_UNSET);
 	return result;

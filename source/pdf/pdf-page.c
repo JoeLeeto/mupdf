@@ -275,7 +275,7 @@ pdf_lookup_page_loc(fz_context *ctx, pdf_document *doc, int needle, pdf_obj **pa
  * 查找页面
  * @param ctx
  * @param doc
- * @param needle 要查找的第几页
+ * @param needle 要查找的第几页,索引从0开始
  * @return 返回的是间接对象 如：5 0 R
  */
 pdf_obj *
@@ -1603,6 +1603,7 @@ pdf_add_page(fz_context *ctx, pdf_document *doc, fz_rect mediabox, int rotate, p
 		if (pdf_is_indirect(ctx, resources))
 			pdf_dict_put(ctx, page_obj, PDF_NAME(Resources), resources);
 		else if (pdf_is_dict(ctx, resources))
+            // pdf_add_object,增加进去了,所以用pdf_dict_put_drop,及时释放掉resources
 			pdf_dict_put_drop(ctx, page_obj, PDF_NAME(Resources), pdf_add_object(ctx, doc, resources));
 		else
 			pdf_dict_put_dict(ctx, page_obj, PDF_NAME(Resources), 1);

@@ -169,7 +169,7 @@ typedef struct
 	unsigned int is_bold : 1;
 	unsigned int is_italic : 1;
 	unsigned int ft_substitute : 1; /* use substitute metrics */
-	unsigned int ft_stretch : 1; /* stretch to match PDF metrics */
+	unsigned int ft_stretch : 1; /* stretch to match PDF metrics 拉伸以匹配 PDF 指标*/
 
 	unsigned int fake_bold : 1; /* synthesize bold */
 	unsigned int fake_italic : 1; /* synthesize italic */
@@ -774,12 +774,14 @@ void fz_enumerate_font_cmap(fz_context *ctx, fz_font *font, fz_cmap_callback *cb
 struct fz_font
 {
 	int refs;
+    // 字体名称
 	char name[32];
 	fz_buffer *buffer;
 
 	fz_font_flags_t flags;
 
 	void *ft_face; /* has an FT_Face if used */
+    // 字形数据
 	fz_shaper_data_t shaper_data;
 
 	fz_matrix t3matrix;
@@ -797,6 +799,7 @@ struct fz_font
 	float ascender;
 	float descender;
 
+    // 字体文件中 字形个数
 	int glyph_count;
 
 	/* per glyph bounding box cache. */
@@ -806,12 +809,14 @@ struct fz_font
 	/* substitute metrics */
 	int width_count;
 	short width_default; /* in 1000 units */
+    // 字符宽度表
 	short *width_table; /* in 1000 units */
 
 	/* cached glyph metrics */
 	float **advance_cache;
 
 	/* cached encoding lookup */
+    // 编码缓存
 	uint16_t *encoding_cache[256];
 
 	/* cached md5sum for caching */
@@ -819,6 +824,7 @@ struct fz_font
 	unsigned char digest[16];
 
 	/* Which font to use in a collection. */
+    // 字体文件中可有多个字体,指定使用哪个字体
 	int subfont;
 };
 

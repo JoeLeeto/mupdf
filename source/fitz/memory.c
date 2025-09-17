@@ -139,6 +139,15 @@ fz_calloc_no_throw(fz_context *ctx, size_t count, size_t size)
 void *
 fz_realloc(fz_context *ctx, void *p, size_t size)
 {
+    //__android_log_print(ANDROID_LOG_ERROR, "xzcmem", "fz_realloc,size = %d",size);
+    if(size == 25857450)
+    {
+        const int max_frames = 30;
+        void* buffer[max_frames];
+
+        capture_backtrace(buffer, max_frames);
+        print_backtrace(buffer, max_frames);
+    }
 	if (size == 0)
 	{
 		fz_free(ctx, p);

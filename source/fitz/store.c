@@ -587,6 +587,7 @@ fz_find_item(fz_context *ctx, fz_store_drop_fn *drop, void *key, const fz_store_
 	if (!key)
 		return NULL;
 
+    // 计算hashcode
 	if (type->make_hash_key)
 	{
 		hash.drop = drop;
@@ -597,11 +598,13 @@ fz_find_item(fz_context *ctx, fz_store_drop_fn *drop, void *key, const fz_store_
 	if (use_hash)
 	{
 		/* We can find objects keyed on indirected objects quickly */
+        // 通过hashcode查找, 即 直接内存对比
 		item = fz_hash_find(ctx, store->hash, &hash);
 	}
 	else
 	{
 		/* Others we have to hunt for slowly */
+        // 对比key查找
 		for (item = store->head; item; item = item->next)
 		{
 			if (item->val->drop == drop && !type->cmp_key(ctx, item->key, key))

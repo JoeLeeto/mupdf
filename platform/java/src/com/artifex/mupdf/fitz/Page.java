@@ -139,6 +139,12 @@ public class Page
 
 	public native Document getDocument();
 
+	/**
+	 * 创建跳转外部链接的超链接
+	 * @param bbox
+	 * @param uri
+	 * @return
+	 */
 	public native Link createLink(Rect bbox, String uri);
 	public Link createLink(Rect bbox, LinkDestination dest) {
 		return createLink(bbox, getDocument().formatLinkURI(dest));

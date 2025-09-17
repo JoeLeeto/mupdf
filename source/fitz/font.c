@@ -453,9 +453,12 @@ fz_font *fz_load_system_cjk_font(fz_context *ctx, const char *name, int ros, int
 {
 	fz_font *font = NULL;
 
+    // 指向load_droid_cjk_font
 	if (ctx->font->load_cjk_font)
 	{
 		fz_try(ctx)
+        // 优化点：
+        // 内存泄漏,直接注释掉该行代码,返回NULL,使用程序默认字体
 			font = ctx->font->load_cjk_font(ctx, name, ros, serif);
 		fz_catch(ctx)
 		{
@@ -851,9 +854,11 @@ fz_new_font_from_memory(fz_context *ctx, const char *name, const unsigned char *
 fz_font *
 fz_new_font_from_file(fz_context *ctx, const char *name, const char *path, int index, int use_glyph_bbox)
 {
+    // 读取字体文件全部内容 到 内存
 	fz_buffer *buffer = fz_read_file(ctx, path);
 	fz_font *font = NULL;
 	fz_try(ctx)
+        // 解析字体
 		font = fz_new_font_from_buffer(ctx, name, buffer, index, use_glyph_bbox);
 	fz_always(ctx)
 		fz_drop_buffer(ctx, buffer);
@@ -1830,6 +1835,7 @@ fz_advance_ft_glyph_aux(fz_context *ctx, fz_font *font, int gid, int wmode, int 
 	int mask;
 
 	/* PDF and substitute font widths. */
+    // 允许拉伸,则 使用宽度表中的宽度
 	if (font->flags.ft_stretch)
 	{
 		if (font->width_table)

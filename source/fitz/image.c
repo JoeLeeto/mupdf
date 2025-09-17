@@ -1182,7 +1182,7 @@ fz_get_pixmap_from_image(fz_context *ctx, fz_image *image, const fz_irect *subar
 
 	fz_try(ctx)
 	{
-		fz_pixmap *existing_tile;
+		fz_pixmap *existing_tile = NULL;
 
 		/* Now we try to cache the pixmap. Any failure here will just result
 		 * in us not caching. */
@@ -1198,6 +1198,7 @@ fz_get_pixmap_from_image(fz_context *ctx, fz_image *image, const fz_irect *subar
 		{
 			/* We already have a tile. This must have been produced by a
 			 * racing thread. We'll throw away ours and use that one. */
+            // 已经存在缓存中了,释放掉，用老数据
 			fz_drop_pixmap(ctx, tile);
 			tile = existing_tile;
 		}

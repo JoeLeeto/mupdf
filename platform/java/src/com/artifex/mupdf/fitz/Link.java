@@ -50,6 +50,11 @@ public class Link
 		return Link.isExternal(getURI());
 	}
 
+	/**
+	 * 是否 外部链接
+	 * @param uri
+	 * @return
+	 */
 	public static boolean isExternal(String uri) {
 		char c = uri.charAt(0);
 		if (!(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z'))

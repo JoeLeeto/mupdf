@@ -224,7 +224,8 @@ fz_resize_buffer(fz_context *ctx, fz_buffer *buf, size_t size)
 void
 fz_grow_buffer(fz_context *ctx, fz_buffer *buf)
 {
-	size_t newsize = (buf->cap * 3) / 2;
+	// 扩展2/3
+    size_t newsize = (buf->cap * 3) / 2;
 	if (newsize == 0)
 		newsize = 256;
 	fz_resize_buffer(ctx, buf, newsize);

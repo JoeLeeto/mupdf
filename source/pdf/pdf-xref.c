@@ -2352,7 +2352,8 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
         // 根据对象编号，加载对象(该处为对象流对象)
         objstm = pdf_load_object(ctx, doc, num);
 
-		if (pdf_obj_marked(ctx, objstm))
+		// 已经标记 在加载了, 避免无限递归
+        if (pdf_obj_marked(ctx, objstm))
 			fz_throw(ctx, FZ_ERROR_FORMAT, "recursive object stream lookup");
 	}
 	fz_catch(ctx)
@@ -2363,6 +2364,7 @@ pdf_load_obj_stm(fz_context *ctx, pdf_document *doc, int num, pdf_lexbuf *buf, i
 
 	fz_try(ctx)
 	{
+        // obj 标记和取消标记函数 - 避免无限递归。
 		(void)pdf_mark_obj(ctx, objstm);
 
         // 对象流中 对象个数

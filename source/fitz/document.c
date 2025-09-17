@@ -714,10 +714,12 @@ fz_load_outline(fz_context *ctx, fz_document *doc)
 	if (doc == NULL)
 		return NULL;
 	fz_ensure_layout(ctx, doc);
+    // pdf 没有设置 load_outline 方法
 	if (doc->load_outline)
 		return doc->load_outline(ctx, doc);
 	if (doc->outline_iterator == NULL)
 		return NULL;
+    // pdf 指向 pdf_new_outline_iterator_imp
 	return fz_load_outline_from_iterator(ctx, doc->outline_iterator(ctx, doc));
 }
 
@@ -737,6 +739,7 @@ fz_link_dest
 fz_resolve_link_dest(fz_context *ctx, fz_document *doc, const char *uri)
 {
 	fz_ensure_layout(ctx, doc);
+    // pdf 指向 pdf_resolve_link_imp
 	if (doc && doc->resolve_link_dest)
 		return doc->resolve_link_dest(ctx, doc, uri);
 	return fz_make_link_dest_none();

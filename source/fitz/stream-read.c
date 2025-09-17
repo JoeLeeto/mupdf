@@ -103,6 +103,7 @@ fz_read_best(fz_context *ctx, fz_stream *stm, size_t initial, int *truncated, si
 
 		while (1)
 		{
+            // 扩展内存
 			if (buf->len == buf->cap)
 				fz_grow_buffer(ctx, buf);
 
@@ -247,9 +248,12 @@ fz_read_file(fz_context *ctx, const char *filename)
 
 	fz_var(buf);
 
+    // 打开文件
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_read_file,filename = %s",filename);
 	stm = fz_open_file(ctx, filename);
 	fz_try(ctx)
 	{
+        // 读取文件全部内容
 		buf = fz_read_all(ctx, stm, 0);
 	}
 	fz_always(ctx)

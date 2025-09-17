@@ -63,6 +63,7 @@ public class Image
 
 	public native int getWidth();
 	public native int getHeight();
+	// 转换图片尺寸 至 文档尺寸
 	public native int getXResolution();
 	public native int getYResolution();
 

@@ -26,6 +26,7 @@ public class Outline
 {
 	public String title;
 	public String uri;
+	// 子目录
 	public Outline[] down;
 
 	public Outline(String title, String uri, Outline[] down) {

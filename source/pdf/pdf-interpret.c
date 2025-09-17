@@ -111,6 +111,45 @@ pdf_clear_stack(fz_context *ctx, pdf_csi *csi)
 	csi->top = 0;
 }
 
+/**
+0   capture_backtrace (relative addr: 0x4a1574)
+1   fz_realloc (relative addr: 0x58fcec)
+2   fz_resize_buffer (relative addr: 0x4d54f0)
+3   fz_grow_buffer (relative addr: 0x4d5598)
+4   fz_read_best (relative addr: 0x5c4f74)
+5   fz_read_all (relative addr: 0x5c4e3c)
+6   fz_read_file (relative addr: 0x5c57ac)
+7   fz_new_font_from_file (relative addr: 0x549630)
+8   load_noto (relative addr: 0x4cce30)
+9   load_noto_cjk (relative addr: 0x4955f8)
+10  load_droid_cjk_font (relative addr: 0x4958f4)
+11  fz_load_system_cjk_font (relative addr: 0x548508)
+12  pdf_load_substitute_cjk_font (relative addr: 0x62f29c)
+13  pdf_load_system_font (relative addr: 0x62ee04)
+14  pdf_load_font_descriptor (relative addr: 0x62df80)
+15  load_cid_font (relative addr: 0x62f900)
+16  pdf_load_type0_font (relative addr: 0x62d650)
+17  pdf_load_font (relative addr: 0x62d24c)
+18  pdf_try_load_font (relative addr: 0x64cd70)
+19  pdf_process_keyword (relative addr: 0x64b23c)
+20  pdf_process_stream (relative addr: 0x649258)
+21  pdf_process_raw_contents (relative addr: 0x648a00)
+22  pdf_process_contents (relative addr: 0x649714)
+23  pdf_run_page_contents_with_usage_imp (relative addr: 0x68b970)
+24  pdf_run_page_contents_with_usage (relative addr: 0x68b160)
+25  pdf_run_page_contents (relative addr: 0x68bb18)
+26  pdf_run_page_contents_imp (relative addr: 0x6863fc)
+27  fz_run_page_contents (relative addr: 0x4f6ee8)
+28  fz_run_page (relative addr: 0x4f71d8)
+
+
+ * @param ctx
+ * @param doc
+ * @param rdb
+ * @param font
+ * @param cookie
+ * @return
+ */
 static pdf_font_desc *
 pdf_try_load_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *font, fz_cookie *cookie)
 {
@@ -131,6 +170,7 @@ pdf_try_load_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *fon
 			fz_report_error(ctx);
 		}
 	}
+    // 系统中未找到预定字体,简单字体
 	if (desc == NULL)
 		desc = pdf_load_hail_mary_font(ctx, doc);
 	return desc;
@@ -756,8 +796,33 @@ pdf_process_keyword(fz_context *ctx, pdf_processor *proc, pdf_csi *csi, fz_strea
 		{
 			pdf_obj *fontres, *fontobj;
 			pdf_font_desc *font;
+            /** Resources字典中的字体字典
+             /Font
+                <<
+                /F_6 15 0 R
+                /F_3 16 0 R
+                /F_11 10 0 R
+                /F_10 11 0 R
+                /F_0 18 0 R
+                /F_18 68 0 R
+                /F_9 12 0 R
+                /F_17 69 0 R
+                >>
+             */
 			fontres = pdf_dict_get(ctx, csi->rdb, PDF_NAME(Font));
+            // 字体声明名称 F_6
 			fontobj = pdf_dict_gets(ctx, fontres, csi->name);
+            /**
+             字体对象的字典
+             <<
+            /DescendantFonts [59 0 R]
+            /BaseFont /Courier
+            /Subtype /Type0
+            /ToUnicode 60 0 R
+            /Encoding /Identity-H
+            /Type /Font
+            >>
+             */
 			if (pdf_is_dict(ctx, fontobj))
 				font = pdf_try_load_font(ctx, csi->doc, csi->rdb, fontobj, csi->cookie);
 			else

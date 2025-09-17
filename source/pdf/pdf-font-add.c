@@ -57,17 +57,21 @@ static int is_ttc(fz_font *font)
 {
 	if (!font || !font->buffer || font->buffer->len < 4)
 		return 0;
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "is_ttc data= %s", font->buffer->data);
 	return !memcmp(font->buffer->data, "ttcf", 4);
 }
 
 static int is_truetype(fz_context *ctx, FT_Face face)
 {
-	return ft_font_file_kind(ctx, face) == 2;
+    int kind = ft_font_file_kind(ctx, face);
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "is_truetype kind= %d", kind);
+	return kind == 2;
 }
 
 static int is_postscript(fz_context *ctx, FT_Face face)
 {
 	int kind = ft_font_file_kind(ctx, face);
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "is_postscript kind= %d", kind);
 	return (kind == 1 || kind == 3);
 }
 
@@ -382,23 +386,30 @@ pdf_add_descendant_cid_font(fz_context *ctx, pdf_document *doc, fz_font *font)
 	{
 		pdf_dict_put(ctx, fobj, PDF_NAME(Type), PDF_NAME(Font));
 		if (is_truetype(ctx, face))
+            // 将其作为 CIDFontType2 处理（即复合字体方式）
 			pdf_dict_put(ctx, fobj, PDF_NAME(Subtype), PDF_NAME(CIDFontType2));
 		else
+            // 简单字体
 			pdf_dict_put(ctx, fobj, PDF_NAME(Subtype), PDF_NAME(CIDFontType0));
 
 		pdf_add_cid_system_info(ctx, doc, fobj, "Adobe", "Identity", 0);
 
 		fz_ft_lock(ctx);
 		ps_name = FT_Get_Postscript_Name(face);
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_add_descendant_cid_font,ps_name = %s", ps_name);
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_add_descendant_cid_font,font->name = %s", font->name);
 		fz_ft_unlock(ctx);
 		if (ps_name)
 			pdf_dict_put_name(ctx, fobj, PDF_NAME(BaseFont), ps_name);
 		else
 			pdf_dict_put_name(ctx, fobj, PDF_NAME(BaseFont), font->name);
 
+        // 添加字体描述
 		pdf_add_font_descriptor(ctx, doc, fobj, font);
 
 		/* We may have a cid font already with width info in source font and no cmap in the ft face */
+        // 我们可能已经有一个cid字体，在源字体中有width信息，在ft面中没有cmap
+        // 添加字宽
 		pdf_add_cid_font_widths(ctx, doc, fobj, font);
 
 		fref = pdf_add_object(ctx, doc, fobj);
@@ -436,6 +447,7 @@ pdf_add_to_unicode(fz_context *ctx, pdf_document *doc, pdf_obj *fobj, fz_font *f
 	int n, k;
 
 	/* Populate reverse cmap table */
+    // 填充反向cmap表
 	{
 		FT_ULong ucs;
 		FT_UInt gid;
@@ -597,9 +609,11 @@ pdf_add_cid_font(fz_context *ctx, pdf_document *doc, fz_font *font)
 		pdf_dict_put(ctx, fobj, PDF_NAME(Subtype), PDF_NAME(Type0));
 		pdf_dict_put_name(ctx, fobj, PDF_NAME(BaseFont), font->name);
 		pdf_dict_put(ctx, fobj, PDF_NAME(Encoding), PDF_NAME(Identity_H));
+        // 添加ToUnicode字段
 		pdf_add_to_unicode(ctx, doc, fobj, font);
 
 		dfonts = pdf_dict_put_array(ctx, fobj, PDF_NAME(DescendantFonts), 1);
+        // 字体描述
 		pdf_array_push_drop(ctx, dfonts, pdf_add_descendant_cid_font(ctx, doc, font));
 
 		fref = pdf_insert_font_resource(ctx, doc, &key, fobj);
@@ -719,6 +733,7 @@ pdf_add_simple_font(fz_context *ctx, pdf_document *doc, fz_font *font, int encod
 int
 pdf_font_writing_supported(fz_context *ctx, fz_font *font)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_font_writing_supported");
 	if (font->ft_face == NULL || font->buffer == NULL || font->buffer->len < 4 || !font->flags.embed || font->flags.never_embed)
 		return 0;
 	if (is_ttc(font))
@@ -748,24 +763,30 @@ pdf_add_cjk_font(fz_context *ctx, pdf_document *doc, fz_font *fzfont, int script
 		script = FZ_ADOBE_CNS;
 		/* fall through */
 	case FZ_ADOBE_CNS: /* traditional chinese */
+    // 繁体中文
 		basefont = serif ? "Ming" : "Fangti";
 		encoding = wmode ? "UniCNS-UTF16-V" : "UniCNS-UTF16-H";
 		ordering = "CNS1";
 		supplement = 7;
 		break;
 	case FZ_ADOBE_GB: /* simplified chinese */
+    // 简体中文
+        // 宋体 / 黑体
 		basefont = serif ? "Song" : "Heiti";
+        // 垂直/水平排列
 		encoding = wmode ? "UniGB-UTF16-V" : "UniGB-UTF16-H";
 		ordering = "GB1";
 		supplement = 5;
 		break;
 	case FZ_ADOBE_JAPAN:
+        // 日文
 		basefont = serif ? "Mincho" : "Gothic";
 		encoding = wmode ? "UniJIS-UTF16-V" : "UniJIS-UTF16-H";
 		ordering = "Japan1";
 		supplement = 6;
 		break;
 	case FZ_ADOBE_KOREA:
+        // 韩文
 		basefont = serif ? "Batang" : "Dotum";
 		encoding = wmode ? "UniKS-UTF16-V" : "UniKS-UTF16-H";
 		ordering = "Korea1";

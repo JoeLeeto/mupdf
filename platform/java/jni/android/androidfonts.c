@@ -20,7 +20,10 @@
 // Artifex Software, Inc., 39 Mesa Street, Suite 108A, San Francisco,
 // CA 94129, USA, for further information.
 
-/* Android font functions */
+/* Android font functions
+   Android系统字体
+   如：load_noto(ctx, "NotoSerif", "CJK", "-Regular", TC);
+ * */
 
 static fz_font *load_noto(fz_context *ctx, const char *a, const char *b, const char *c, int idx)
 {
@@ -43,6 +46,7 @@ static fz_font *load_noto(fz_context *ctx, const char *a, const char *b, const c
 
 static fz_font *load_noto_cjk(fz_context *ctx, int lang)
 {
+    // 加载系统字体文件, 如：  /system/fonts/NotoSerifCJK-Regular.ttc
 	fz_font *font = load_noto(ctx, "NotoSerif", "CJK", "-Regular", lang);
 	if (!font) font = load_noto(ctx, "NotoSans", "CJK", "-Regular", lang);
 	if (!font) font = load_noto(ctx, "DroidSans", "Fallback", "", 0);
@@ -102,6 +106,7 @@ fz_font *load_droid_cjk_font(fz_context *ctx, const char *name, int ros, int ser
 {
 	switch (ros)
 	{
+        // .ttc
 	case FZ_ADOBE_CNS: return load_noto_cjk(ctx, TC);
 	case FZ_ADOBE_GB: return load_noto_cjk(ctx, SC);
 	case FZ_ADOBE_JAPAN: return load_noto_cjk(ctx, JP);

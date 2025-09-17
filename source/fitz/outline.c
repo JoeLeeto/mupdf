@@ -59,6 +59,7 @@ int fz_outline_iterator_down(fz_context *ctx, fz_outline_iterator *iter)
 
 int fz_outline_iterator_insert(fz_context *ctx, fz_outline_iterator *iter, fz_outline_item *item)
 {
+    // 指向 pdf_outline_iterator_insert
 	if (iter->insert == NULL)
 		fz_throw(ctx, FZ_ERROR_ARGUMENT, "Document type does not support Outline editing");
 	return iter->insert(ctx, iter, item);
@@ -87,6 +88,14 @@ void fz_drop_outline_iterator(fz_context *ctx, fz_outline_iterator *iter)
 	fz_free(ctx, iter);
 }
 
+/**
+ * 加载目录
+ * @param ctx
+ * @param iter
+ * @param tail
+ * @param t
+ * @param u
+ */
 static void
 load_outline_sub(fz_context *ctx, fz_outline_iterator *iter, fz_outline **tail, char **t, char **u)
 {
@@ -95,6 +104,7 @@ load_outline_sub(fz_context *ctx, fz_outline_iterator *iter, fz_outline **tail, 
 	int res;
 
 	do {
+        // 解析一个目录元素
 		item = fz_outline_iterator_item(ctx, iter);
 		if (item == NULL)
 			return;
@@ -115,14 +125,18 @@ load_outline_sub(fz_context *ctx, fz_outline_iterator *iter, fz_outline **tail, 
 		onode = node;
 		node = NULL;
 
+        // 目录条目指向的page
 		onode->page = fz_resolve_link(ctx, iter->doc, onode->uri, &onode->x, &onode->y);
 
+        // 迭代器子目录
 		res = fz_outline_iterator_down(ctx, iter);
 		if (res == 0)
 			load_outline_sub(ctx, iter, &onode->down, t, u);
 		if (res >= 0)
+            // 子目录遍历完了,指回父级目录
 			fz_outline_iterator_up(ctx, iter);
 	}
+    // 同级目录的下一个目录
 	while (fz_outline_iterator_next(ctx, iter) == 0);
 }
 

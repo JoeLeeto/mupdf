@@ -36,21 +36,39 @@ public class OutlineIterator
 		pointer = p;
 	}
 
+	// 操作指针,返回0成功,-1 失败(如没有下一个了next()返回-1,没有子目录down()返回-1)
+	// 同级下一个目录
 	public native int next();
 	public native int prev();
+	// 返回上级目录
 	public native int up();
+	// 进入子目录
 	public native int down();
 
 	public int insert(OutlineItem item)
 	{
 		return insert(item.title, item.uri, item.is_open);
 	}
+
+	/**
+	 * 插入目录项
+	 * 插入后,迭代器自动更新当前迭代器位置iter->current,不用自己调用next()
+	 * @param title 目录标题
+	 * @param uri 目录跳转链接
+	 * @param is_open 目录是否展开
+	 * @return
+	 */
 	public native int insert(String title, String uri, boolean is_open);
 	public void update(OutlineItem item)
 	{
 		update(item.title, item.uri, item.is_open);
 	}
 	public native void update(String title, String uri, boolean is_open);
+
+	/**
+	 * 返回迭代器当前位置的目录项
+	 * @return
+	 */
 	public native OutlineItem item();
 	public native int delete();
 

@@ -598,6 +598,14 @@ int pdf_objcmp_resolve(fz_context *ctx, pdf_obj *a, pdf_obj *b)
 	return pdf_objcmp(ctx, a, b);
 }
 
+/**
+ * 对象比较
+ * @param ctx
+ * @param a
+ * @param b
+ * @param check_streams
+ * @return 0,同一对象
+ */
 static int
 do_objcmp(fz_context *ctx, pdf_obj *a, pdf_obj *b, int check_streams)
 {
@@ -2612,8 +2620,10 @@ void
 pdf_dict_put_drop(fz_context *ctx, pdf_obj *obj, pdf_obj *key, pdf_obj *val)
 {
 	fz_try(ctx)
+    // 增加引用计数
 		pdf_dict_get_put(ctx, obj, key, val, NULL);
 	fz_always(ctx)
+    // 减去引用计数
 		pdf_drop_obj(ctx, val);
 	fz_catch(ctx)
 		fz_rethrow(ctx);
@@ -2927,6 +2937,7 @@ pdf_deep_copy_obj(fz_context *ctx, pdf_obj *obj)
 }
 
 /* obj marking and unmarking functions - to avoid infinite recursions. */
+// obj 标记和取消标记函数 - 避免无限递归。
 int
 pdf_obj_marked(fz_context *ctx, pdf_obj *obj)
 {
@@ -3178,6 +3189,7 @@ pdf_drop_obj(fz_context *ctx, pdf_obj *obj)
 {
 	if (obj >= PDF_LIMIT)
 	{
+        // 应用计数为0了
 		if (fz_drop_imp16(ctx, obj, &obj->refs))
 		{
 			if (obj->kind == PDF_ARRAY)

@@ -4083,6 +4083,9 @@ JNIEXPORT jobject JNICALL Java_com_artifex_mupdf_fitz_PDFDocument_addImage
 JNIEXPORT jobject JNICALL Java_com_artifex_mupdf_fitz_PDFDocument_addSimpleFont
   (JNIEnv *, jobject, jobject, jint);
 
+JNIEXPORT jboolean JNICALL PDFDocument_writing_supported
+        (JNIEnv *, jobject, jobject);
+
 /*
  * Class:     com_artifex_mupdf_fitz_PDFDocument
  * Method:    addCJKFont

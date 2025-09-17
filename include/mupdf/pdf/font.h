@@ -63,6 +63,7 @@ typedef struct
 	fz_storable storable;
 	size_t size;
 
+    // 字体数据
 	fz_font *font;
 
 	/* FontDescriptor */

@@ -172,10 +172,13 @@ public class PDFObject implements Iterable<PDFObject>
 		putArrayString(index, s);
 	}
 
+	// PDFDocument.createObject(),不是数组、字典
+
+	// 索引是添加数组元素
 	public void put(int index, PDFObject obj) {
 		putArrayPDFObject(index, obj);
 	}
-
+	// key是添加字典元素
 	public void put(String name, boolean b) {
 		putDictionaryStringBoolean(name, b);
 	}
@@ -264,6 +267,7 @@ public class PDFObject implements Iterable<PDFObject>
 	private native void pushString(String s);
 	private native void pushPDFObject(PDFObject item);
 
+	// 数组对象使用的,往数组添加元素
 	public void push(boolean b) {
 		pushBoolean(b);
 	}

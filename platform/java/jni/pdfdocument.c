@@ -707,6 +707,18 @@ FUN(PDFDocument_addSimpleFont)(JNIEnv *env, jobject self, jobject jfont, jint en
 }
 
 JNIEXPORT jboolean JNICALL
+FUN(PDFDocument_writingSupported)(JNIEnv *env, jobject self, jobject jfont)
+{
+    fz_context *ctx = get_context(env);
+    fz_font *font = from_Font(env, jfont);
+
+    if (!ctx) return JNI_FALSE;
+    if (!font) jni_throw_arg(env, "font must not be null");
+
+    return pdf_font_writing_supported(ctx, font)? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
 FUN(PDFDocument_hasUnsavedChanges)(JNIEnv *env, jobject self)
 {
 	fz_context *ctx = get_context(env);

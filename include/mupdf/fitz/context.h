@@ -857,9 +857,9 @@ struct fz_context
 	fz_output *stddbg;
 	fz_font_context *font;
 	fz_colorspace_context *colorspace;
-    // 图片缓存
+    // 缓存:图片、字体....
 	fz_store *store;
-    // 字形缓存
+    // 字形宽度缓存
 	fz_glyph_cache *glyph_cache;
 };
 

@@ -929,6 +929,7 @@ FUN(Document_loadOutline)(JNIEnv *env, jobject self)
 		outline = fz_load_outline(ctx, doc);
 		if (outline)
 		{
+            // 创建Java Outline对象
 			joutline = to_Outline_safe(ctx, env, doc, outline);
 			if (!joutline && !(*env)->ExceptionCheck(env))
 				fz_throw(ctx, FZ_ERROR_GENERIC, "loadOutline failed");

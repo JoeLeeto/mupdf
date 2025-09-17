@@ -40,8 +40,29 @@ pdf_test_outline(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_mark_bit
 {
 	int parent_diff, prev_diff, last_diff;
 	pdf_obj *first, *last, *next, *prev;
+    //
 	pdf_obj *expected_parent = parent;
 	pdf_obj *expected_prev = NULL;
+
+    /*
+     2623 0 obj
+     << /Type /Catalog /Outlines 2 0 R /Metadata 3 0 R /Pages 2622 0 R /Version
+     /1.4 >>
+     endobj
+
+     2 0 obj
+     << /First 2662 0 R /Last 2663 0 R /Count 30 >>
+     endobj
+
+     2731 0 obj
+     << /Prev 2668 0 R /Count 0 /Title (30.1.5. Openstack) /Dest [ 2613 0 R /XYZ
+     69 568 null ] /Parent 2669 0 R >>
+     endobj
+
+     父级目录指定了First、Last、Count
+     子级目录指定了Parent、Next
+        同级目录下的子级目录中,最后一个子级目录没有Next
+      */
 
 	last = pdf_dict_get(ctx, expected_parent, PDF_NAME(Last));
 
@@ -54,12 +75,20 @@ pdf_test_outline(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_mark_bit
 		prev = pdf_dict_get(ctx, dict, PDF_NAME(Prev));
 		next = pdf_dict_get(ctx, dict, PDF_NAME(Next));
 
+        // 对象比较,0,则相同;非0,则不相同。
 		parent_diff = pdf_objcmp(ctx, parent, expected_parent);
 		prev_diff = pdf_objcmp(ctx, prev, expected_prev);
+        // 优化点:有的目录项, 不存在Next、Last
+        //  5330 0 obj
+        //  << /Prev 5254 0 R /Count 0 /Title (2.8.5. Selector) /Dest [ 1195 0 R /XYZ
+        //  69 213 null ] /Parent 5255 0 R >>
+        //  endobj
 		last_diff = next == NULL && pdf_objcmp_resolve(ctx, last, dict);
 
+        // 不修复,直接抛异常
 		if (fixed == NULL)
 		{
+            // 优化点:不抛异常，注释掉这些代码，解析多少目录就展示多少
 			if (parent_diff)
 				fz_throw(ctx, FZ_ERROR_FORMAT, "Outline parent pointer still bad or missing despite repair");
 			if (prev_diff)
@@ -71,10 +100,12 @@ pdf_test_outline(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_mark_bit
 		{
 			if (*fixed == 0)
 				pdf_begin_operation(ctx, doc, "Repair outline nodes");
+            // 标记已经修复过了
 			*fixed = 1;
 			doc->non_structural_change = 1;
 			fz_try(ctx)
 			{
+                // 添加字段,修复一下
 				if (parent_diff)
 				{
 					fz_warn(ctx, "Bad or missing parent pointer in outline tree, repairing");
@@ -100,6 +131,7 @@ pdf_test_outline(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_mark_bit
 				fz_rethrow(ctx);
 		}
 
+        // 添加字段修复后,重新检测一次
 		first = pdf_dict_get(ctx, dict, PDF_NAME(First));
 		if (first)
 			pdf_test_outline(ctx, doc, first, marks, dict, fixed);
@@ -209,6 +241,7 @@ pdf_outline_iterator_down(fz_context *ctx, fz_outline_iterator *iter_)
 
 	if (iter->modifier != MOD_NONE || iter->current == NULL)
 		return -1;
+    // 说明该目录没有子级目录
 	down = pdf_dict_get(ctx, iter->current, PDF_NAME(First));
 	if (down == NULL)
 	{
@@ -261,12 +294,16 @@ do_outline_update(fz_context *ctx, pdf_obj *obj, fz_outline_item *item, int is_n
 	{
 		pdf_document *doc = pdf_get_bound_document(ctx, obj);
 
+        // 文档内页面链接
 		if (item->uri[0] == '#')
 			pdf_dict_put_drop(ctx, obj, PDF_NAME(Dest),
+                // 从uri中解析出目标 /Dest 信息
 				pdf_new_dest_from_link(ctx, doc, item->uri, 0));
+        // 文件链接
 		else if (!strncmp(item->uri, "file:", 5))
 			pdf_dict_put_drop(ctx, obj, PDF_NAME(Dest),
 				pdf_new_dest_from_link(ctx, doc, item->uri, 1));
+        // 网页链接
 		else
 			pdf_dict_put_drop(ctx, obj, PDF_NAME(A),
 				pdf_new_action_from_link(ctx, doc, item->uri));
@@ -292,14 +329,17 @@ pdf_outline_iterator_insert(fz_context *ctx, fz_outline_iterator *iter_, fz_outl
 
 	fz_try(ctx)
 	{
+        // 创建一个目录项对象
 		obj = pdf_add_new_dict(ctx, doc, 4);
 
 		if (iter->modifier == MOD_BELOW)
+            // 【2】
 			parent = iter->current;
 		else if (iter->modifier == MOD_NONE && iter->current == NULL)
 		{
 			pdf_obj *root = pdf_dict_get(ctx, pdf_trailer(ctx, doc), PDF_NAME(Root));
 			outlines = pdf_dict_get(ctx, root, PDF_NAME(Outlines));
+            // 创建 Outlines 【1】
 			if (outlines == NULL)
 			{
 				/* No outlines entry, better make one. */
@@ -314,12 +354,16 @@ pdf_outline_iterator_insert(fz_context *ctx, fz_outline_iterator *iter_, fz_outl
 		else
 			parent = pdf_dict_get(ctx, iter->current, PDF_NAME(Parent));
 
-		pdf_dict_put(ctx, obj, PDF_NAME(Parent), parent);
+		// 设置新加目录项的父级
+        pdf_dict_put(ctx, obj, PDF_NAME(Parent), parent);
 
+        // 给当前目录项 添加 /Dest 字段
 		do_outline_update(ctx, obj, item, 1);
 
+        // 维护上下关系
 		switch (iter->modifier)
 		{
+            //【3】
 		case MOD_BELOW:
 			pdf_dict_put(ctx, iter->current, PDF_NAME(First), obj);
 			pdf_dict_put(ctx, iter->current, PDF_NAME(Last), obj);
@@ -327,21 +371,25 @@ pdf_outline_iterator_insert(fz_context *ctx, fz_outline_iterator *iter_, fz_outl
 			iter->modifier = MOD_AFTER;
 			result = 1;
 			break;
+            // 【4】
 		case MOD_AFTER:
 			pdf_dict_put(ctx, obj, PDF_NAME(Prev), iter->current);
 			pdf_dict_put(ctx, iter->current, PDF_NAME(Next), obj);
+            // 更新父级的Last
 			pdf_dict_put(ctx, parent, PDF_NAME(Last), obj);
 			iter->current = obj;
 			result = 1;
 			break;
 		default:
 			prev = pdf_dict_get(ctx, iter->current, PDF_NAME(Prev));
+            // 上一个 指向 下一个
 			if (prev)
 			{
 				pdf_dict_put(ctx, prev, PDF_NAME(Next), obj);
 				pdf_dict_put(ctx, obj, PDF_NAME(Prev), prev);
 			}
 			else
+                // 没有上一个Prev,说明这里第一个
 				pdf_dict_put(ctx, parent, PDF_NAME(First), obj);
 			pdf_dict_put(ctx, iter->current, PDF_NAME(Prev), obj);
 			pdf_dict_put(ctx, obj, PDF_NAME(Next), iter->current);
@@ -515,6 +563,12 @@ pdf_outline_iterator_drop(fz_context *ctx, fz_outline_iterator *iter_)
 	fz_free(ctx, iter->item.uri);
 }
 
+/**
+ * 遍历 pdf Outlines 生成目录链表
+ * @param ctx
+ * @param doc
+ * @return
+ */
 fz_outline_iterator *pdf_new_outline_iterator(fz_context *ctx, pdf_document *doc)
 {
 	pdf_obj *root, *obj, *first;
@@ -528,6 +582,12 @@ fz_outline_iterator *pdf_new_outline_iterator(fz_context *ctx, pdf_document *doc
 	fz_try(ctx)
 	{
 		root = pdf_dict_get(ctx, pdf_trailer(ctx, doc), PDF_NAME(Root));
+        // 目录
+        // << /First 2662 0 R /Last 2663 0 R /Count 30 >>
+        //  2662 0 obj
+        //  << /Dest [ 4 0 R /XYZ 69 784 null ] /Count 0 /Title (?\0001\000.\000 v頮U)
+        //  /Next 2732 0 R /Parent 2733 0 R >>
+        //  endobj
 		obj = pdf_dict_get(ctx, root, PDF_NAME(Outlines));
 		first = pdf_dict_get(ctx, obj, PDF_NAME(First));
 		if (first)
@@ -538,9 +598,11 @@ fz_outline_iterator *pdf_new_outline_iterator(fz_context *ctx, pdf_document *doc
 			fz_try(ctx)
 			{
 				/* Pass through the outlines once, fixing inconsistencies */
+                // 遍历Outlines,检测Outlines是否有问题
 				pdf_test_outline(ctx, doc, first, marks, obj, &fixed);
 
-				if (fixed)
+				// 目录修复后,再检测一次
+                if (fixed)
 				{
 					/* If a fix was performed, pass through again,
 					 * this time throwing if it's still not correct. */
@@ -562,16 +624,22 @@ fz_outline_iterator *pdf_new_outline_iterator(fz_context *ctx, pdf_document *doc
 	fz_catch(ctx)
 		fz_rethrow(ctx);
 
+    // 创建迭代器
 	iter = fz_new_derived_outline_iter(ctx, pdf_outline_iterator, &doc->super);
 	iter->super.del = pdf_outline_iterator_del;
 	iter->super.next = pdf_outline_iterator_next;
 	iter->super.prev = pdf_outline_iterator_prev;
+    // 父级目录
 	iter->super.up = pdf_outline_iterator_up;
+    // 当前目录的子项
 	iter->super.down = pdf_outline_iterator_down;
+    // 插入目录项
 	iter->super.insert = pdf_outline_iterator_insert;
 	iter->super.update = pdf_outline_iterator_update;
 	iter->super.drop = pdf_outline_iterator_drop;
+    // 获取当前目录项的信息
 	iter->super.item = pdf_outline_iterator_item;
+    // 迭代器 当前指针
 	iter->current = first;
 	iter->modifier = MOD_NONE;
 

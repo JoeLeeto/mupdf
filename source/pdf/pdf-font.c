@@ -359,6 +359,7 @@ static int ft_find_glyph_by_unicode_name(FT_Face face, const char *name)
 static void
 pdf_load_builtin_font(fz_context *ctx, pdf_font_desc *fontdesc, const char *fontname, int has_descriptor)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_builtin_font,basefont、fontname = %s",fontname);
 	FT_Face face;
 	const char *clean_name = pdf_clean_font_name(fontname);
 	if (clean_name == fontname)
@@ -423,11 +424,15 @@ pdf_load_substitute_cjk_font(fz_context *ctx, pdf_font_desc *fontdesc, const cha
 		int size;
 		int subfont;
 
+        // 系统中未找到字体，查找内嵌字体
+        // ros = CJK
 		data = fz_lookup_cjk_font(ctx, ros, &size, &subfont);
 		if (!data)
 			fz_throw(ctx, FZ_ERROR_SYNTAX, "cannot find builtin CJK font");
 
 		/* A glyph bbox cache is too big for CJK fonts. */
+        // glyph bbox 缓存对于 CJK 字体来说太大了 。
+        // 解析字体
 		fontdesc->font = fz_new_font_from_memory(ctx, fontname, data, size, subfont, 0);
 	}
 
@@ -460,6 +465,13 @@ static int match_font_name(const char *s, const char *ref)
 	return !!strstr(s, ref);
 }
 
+/**
+ * 加载系统字体
+ * @param ctx
+ * @param fontdesc
+ * @param fontname
+ * @param collection
+ */
 static void
 pdf_load_system_font(fz_context *ctx, pdf_font_desc *fontdesc, const char *fontname, const char *collection)
 {
@@ -484,8 +496,19 @@ pdf_load_system_font(fz_context *ctx, pdf_font_desc *fontdesc, const char *fontn
 	if (fontdesc->flags & PDF_FD_FORCE_BOLD)
 		bold = 1;
 
+    /**
+     /CIDSystemInfo
+     <<
+         /Supplement 3
+         /Registry (Adobe)
+         /Ordering (CNS1)
+     >>
+     拼接成 Adobe-CNS1
+     Flags 32 serif = 0
+     */
 	if (collection)
 	{
+        // 常见 CJK 字体集合
 		if (!strcmp(collection, "Adobe-CNS1"))
 			pdf_load_substitute_cjk_font(ctx, fontdesc, fontname, FZ_ADOBE_CNS, serif);
 		else if (!strcmp(collection, "Adobe-GB1"))
@@ -511,6 +534,7 @@ pdf_load_system_font(fz_context *ctx, pdf_font_desc *fontdesc, const char *fontn
 				}
 			}
 
+            // 加载 代替 字体
 			pdf_load_substitute_font(ctx, fontdesc, fontname, mono, serif, bold, italic);
 		}
 	}
@@ -795,6 +819,7 @@ pdf_load_simple_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict)
 		if (descriptor)
 			pdf_load_font_descriptor(ctx, doc, fontdesc, descriptor, NULL, basefont, 0);
 		else
+            // 加载内嵌字体
 			pdf_load_builtin_font(ctx, fontdesc, basefont, 0);
 
 		/* Some chinese documents mistakenly consider WinAnsiEncoding to be codepage 936 */
@@ -1128,14 +1153,17 @@ pdf_load_hail_mary_font(fz_context *ctx, pdf_document *doc)
 	pdf_font_desc *fontdesc;
 	pdf_font_desc *existing;
 
+    // 用hail_mary_store_key变量的地址作为key
 	if ((fontdesc = fz_find_item(ctx, pdf_drop_font_imp, &hail_mary_store_key, &hail_mary_store_type)) != NULL)
 	{
 		return fontdesc;
 	}
 
 	/* FIXME: Get someone with a clue about fonts to fix this */
+    // 加载简单字体,字体字典传NULL,内部加载内嵌字体
 	fontdesc = pdf_load_simple_font(ctx, doc, NULL);
 
+    // 缓存字体,缓存类型 hail_mary_store_type
 	existing = fz_store_item(ctx, &hail_mary_store_key, fontdesc, fontdesc->size, &hail_mary_store_type);
 	assert(existing == NULL);
 	(void)existing; /* Silence warning in release builds */
@@ -1146,7 +1174,29 @@ pdf_load_hail_mary_font(fz_context *ctx, pdf_document *doc)
 /*
  * CID Fonts
  */
-
+/**
+ * CID字体
+ * @param ctx
+ * @param doc
+ * @param dict
+     <<
+        /BaseFont /Courier
+        /DW 1000
+        /CIDSystemInfo
+            <<
+            /Supplement 2
+            /Registry (Adobe)
+            /Ordering (GB1)
+            >>
+        /Subtype /CIDFontType2
+        /FontDescriptor 61 0 R
+        /W [1 [278]]
+        /Type /Font
+    >>
+ * @param encoding
+ * @param to_unicode
+ * @return
+ */
 static pdf_font_desc *
 load_cid_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_obj *encoding, pdf_obj *to_unicode)
 {
@@ -1170,12 +1220,14 @@ load_cid_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_obj *encodi
 	{
 		/* Get font name and CID collection */
 
+        // 获取 字体名称
 		basefont = pdf_dict_get_name(ctx, dict, PDF_NAME(BaseFont));
-
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "load_cid_font,basefont、fontname = %s",basefont);
 		{
 			pdf_obj *cidinfo;
 			const char *reg, *ord;
 
+            // 获取 CID 集合,保存至 collection
 			cidinfo = pdf_dict_get(ctx, dict, PDF_NAME(CIDSystemInfo));
 			if (cidinfo)
 			{
@@ -1207,6 +1259,7 @@ load_cid_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_obj *encodi
 
 		/* Load font file */
 
+        // 开辟 pdf_font_desc
 		fontdesc = pdf_new_font_desc(ctx);
 
 		fontdesc->encoding = cmap;
@@ -1214,9 +1267,26 @@ load_cid_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_obj *encodi
 
 		pdf_set_font_wmode(ctx, fontdesc, pdf_cmap_wmode(ctx, fontdesc->encoding));
 
+        /**
+         <<
+            /FontName /Courier
+            /StemV 0
+            /Ascent 728
+            /Flags 32
+            /FontWeight 400
+            /Descent -210
+            /ItalicAngle 0
+            /CIDSet 62 0 R
+            /FontBBox [-1011 -330 2260 1078]
+            /Type /FontDescriptor
+            /CapHeight 0
+        >>
+         * */
+        // 加载FontDescriptor字典
 		descriptor = pdf_dict_get(ctx, dict, PDF_NAME(FontDescriptor));
 		if (!descriptor)
 			fz_throw(ctx, FZ_ERROR_SYNTAX, "missing font descriptor");
+        // 加载fontdesc
 		pdf_load_font_descriptor(ctx, doc, fontdesc, descriptor, collection, basefont, 1);
 
 		face = fontdesc->font->ft_face;
@@ -1266,6 +1336,7 @@ load_cid_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_obj *encodi
 				fontdesc->to_ttf_cmap = pdf_load_system_cmap(ctx, "Adobe-Korea1-UCS2");
 		}
 
+        // 加载 ToUnicode 信息
 		pdf_load_to_unicode(ctx, doc, fontdesc, NULL, collection, to_unicode);
 
 		/* If we have an identity encoding, we're supposed to use the glyph ids directly.
@@ -1408,12 +1479,31 @@ pdf_load_type0_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict)
 	pdf_obj *encoding;
 	pdf_obj *to_unicode;
 
+    // DescendantFonts 字段, 值为数组
+    // /DescendantFonts [59 0 R]
 	dfonts = pdf_dict_get(ctx, dict, PDF_NAME(DescendantFonts));
 	if (!dfonts)
 		fz_throw(ctx, FZ_ERROR_SYNTAX, "cid font is missing descendant fonts");
 
+    // 数组中的第一个元素
 	dfont = pdf_array_get(ctx, dfonts, 0);
 
+    /***
+     <<
+        /BaseFont /Courier
+        /DW 1000
+        /CIDSystemInfo
+            <<
+            /Supplement 2
+            /Registry (Adobe)
+            /Ordering (GB1)
+            >>
+        /Subtype /CIDFontType2
+        /FontDescriptor 61 0 R
+        /W [1 [278]]
+        /Type /Font
+    >>
+     */
 	subtype = pdf_dict_get(ctx, dfont, PDF_NAME(Subtype));
 	encoding = pdf_dict_get(ctx, dict, PDF_NAME(Encoding));
 	to_unicode = pdf_dict_get(ctx, dict, PDF_NAME(ToUnicode));
@@ -1427,6 +1517,19 @@ pdf_load_type0_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict)
 
 /*
  * FontDescriptor
+        <<
+            /FontName /Courier
+            /StemV 0
+            /Ascent 728
+            /Flags 32
+            /FontWeight 400
+            /Descent -210
+            /ItalicAngle 0
+            /CIDSet 62 0 R
+            /FontBBox [-1011 -330 2260 1078]
+            /Type /FontDescriptor
+            /CapHeight 0
+        >>
  */
 
 static void
@@ -1447,11 +1550,15 @@ pdf_load_font_descriptor(fz_context *ctx, pdf_document *doc, pdf_font_desc *font
 	fontdesc->x_height = pdf_dict_get_real(ctx, dict, PDF_NAME(XHeight));
 	fontdesc->missing_width = pdf_dict_get_real(ctx, dict, PDF_NAME(MissingWidth));
 
+    // 字体文件,【字体核心内容】
 	obj1 = pdf_dict_get(ctx, dict, PDF_NAME(FontFile));
 	obj2 = pdf_dict_get(ctx, dict, PDF_NAME(FontFile2));
 	obj3 = pdf_dict_get(ctx, dict, PDF_NAME(FontFile3));
 	obj = obj1 ? obj1 : obj2 ? obj2 : obj3;
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_font_descriptor,obj = %p",obj);
+
+    //  间接对象 (存在该字段,说明字体内嵌到pdf文件内了)
 	if (pdf_is_indirect(ctx, obj))
 	{
 		fz_try(ctx)
@@ -1473,8 +1580,11 @@ pdf_load_font_descriptor(fz_context *ctx, pdf_document *doc, pdf_font_desc *font
 	else
 	{
 		if (!iscidfont && fontname != pdf_clean_font_name(fontname))
+            // 加载内嵌字体
 			pdf_load_builtin_font(ctx, fontdesc, fontname, 1);
 		else
+            // 加载系统上的字体
+            // 有内存泄漏，内存飙升不降
 			pdf_load_system_font(ctx, fontdesc, fontname, collection);
 	}
 
@@ -1544,16 +1654,64 @@ pdf_make_width_table(fz_context *ctx, pdf_font_desc *fontdesc)
 			font->width_table[i] = font->width_default;
 }
 
+/**
+ * 加载字体
+ * @param ctx
+ * @param doc
+ * @param rdb
+ * @param dict 字体对象字典
+          <<
+            /DescendantFonts [59 0 R]
+            /BaseFont /Courier
+            /Subtype /Type0
+            /ToUnicode 60 0 R
+            /Encoding /Identity-H
+            /Type /Font
+            >>
+ * @return
+ */
 pdf_font_desc *
 pdf_load_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *dict)
 {
 	pdf_obj *subtype;
 	pdf_obj *dfonts;
 	pdf_obj *charprocs;
+	pdf_obj *tmp_key = dict;
 	pdf_font_desc *fontdesc = NULL;
 	int type3 = 0;
 
-	if ((fontdesc = pdf_find_item(ctx, pdf_drop_font_imp, dict)) != NULL)
+    subtype = pdf_dict_get(ctx, dict, PDF_NAME(Subtype));
+    dfonts = pdf_dict_get(ctx, dict, PDF_NAME(DescendantFonts));
+    charprocs = pdf_dict_get(ctx, dict, PDF_NAME(CharProcs));
+
+    // 优化点:不存在FontFile2、FontFile、FontFile3字段时(会加载操作系统字体),调整key,避免不命中缓存
+    if (pdf_name_eq(ctx, subtype, PDF_NAME(Type0)))
+    {
+        if (dfonts)
+        {
+            pdf_obj *dfont = pdf_array_get(ctx, dfonts, 0);
+            pdf_obj *cidinfo = pdf_dict_get(ctx, dfont, PDF_NAME(CIDSystemInfo));
+            pdf_obj *descriptor = pdf_dict_get(ctx, dfont, PDF_NAME(FontDescriptor));
+            if(descriptor)
+            {
+                pdf_obj *obj1, *obj2, *obj3;
+                obj1 = pdf_dict_get(ctx, descriptor, PDF_NAME(FontFile));
+                obj2 = pdf_dict_get(ctx, descriptor, PDF_NAME(FontFile2));
+                obj3 = pdf_dict_get(ctx, descriptor, PDF_NAME(FontFile3));
+                if(cidinfo && obj1 == NULL && obj2 == NULL && obj3 == NULL)
+                {
+                    tmp_key = cidinfo;
+                }
+            }
+        }
+
+    }
+
+
+    // ctx->store 缓存中 是否存在 该字体
+    // 用整个字体字典 作为 key,有一个字段不同,缓存都无效了,导致内存飙升不降
+    // pdf_drop_font_imp 字体回收函数
+	if ((fontdesc = pdf_find_item(ctx, pdf_drop_font_imp, tmp_key)) != NULL)
 	{
 		if (fontdesc->t3loading)
 		{
@@ -1563,10 +1721,8 @@ pdf_load_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *dict)
 		return fontdesc;
 	}
 
-	subtype = pdf_dict_get(ctx, dict, PDF_NAME(Subtype));
-	dfonts = pdf_dict_get(ctx, dict, PDF_NAME(DescendantFonts));
-	charprocs = pdf_dict_get(ctx, dict, PDF_NAME(CharProcs));
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_font,subtype = %s",pdf_to_name(ctx,subtype));
 	if (pdf_name_eq(ctx, subtype, PDF_NAME(Type0)))
 		fontdesc = pdf_load_type0_font(ctx, doc, dict);
 	else if (pdf_name_eq(ctx, subtype, PDF_NAME(Type1)))
@@ -1602,7 +1758,9 @@ pdf_load_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *dict)
 		/* Create glyph width table for stretching substitute fonts and text extraction. */
 		pdf_make_width_table(ctx, fontdesc);
 
-		pdf_store_item(ctx, dict, fontdesc, fontdesc->size);
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_font,fontdesc->size = %d",fontdesc->size);
+        // 缓存 字体
+		pdf_store_item(ctx, tmp_key, fontdesc, fontdesc->size);
 
 		/* Load CharProcs */
 		if (type3)

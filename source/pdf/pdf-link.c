@@ -920,9 +920,13 @@ pdf_new_explicit_dest_from_uri(fz_context *ctx, pdf_document *doc, const char *u
 
 	uri = uri ? strchr(uri, '#') : NULL;
 
+    // page索引
 	page = uri ? strstr(uri, "page=") : NULL;
+    // 视窗范围
 	rect = uri ? strstr(uri, "viewrect=") : NULL;
+    // 缩放
 	zoom = uri ? strstr(uri, "zoom=") : NULL;
+    // 目的地显示类型,FitH、FitV....
 	view = uri ? strstr(uri, "view=") : NULL;
 
 	val.loc.chapter = 0;
@@ -1264,6 +1268,7 @@ pdf_new_dest_from_link(fz_context *ctx, pdf_document *doc, const char *uri, int 
 
 	fz_var(dest);
 
+    // 是否给目的地命名 ,nameddest
 	if (has_named_dest(ctx, uri))
 	{
 		char *name = parse_uri_named_dest(ctx, uri);
@@ -1285,8 +1290,10 @@ pdf_new_dest_from_link(fz_context *ctx, pdf_document *doc, const char *uri, int 
 
 		fz_try(ctx)
 		{
+            // 解析uri中的各个值
 			val = pdf_new_explicit_dest_from_uri(ctx, doc, uri);
 
+            // 填充 /Dest 字段
 			dest = pdf_new_array(ctx, doc, 6);
 
 			if (is_remote)
@@ -1296,6 +1303,7 @@ pdf_new_dest_from_link(fz_context *ctx, pdf_document *doc, const char *uri, int 
 			}
 			else
 			{
+                // 从page索引,查找得到 page对象
 				pageobj = pdf_lookup_page_obj(ctx, doc, val.loc.page);
 				pdf_array_push(ctx, dest, pageobj);
 
@@ -1303,6 +1311,7 @@ pdf_new_dest_from_link(fz_context *ctx, pdf_document *doc, const char *uri, int 
 				invctm = fz_invert_matrix(ctm);
 			}
 
+            // 目的页显示类型
 			switch (val.type)
 			{
 			default:

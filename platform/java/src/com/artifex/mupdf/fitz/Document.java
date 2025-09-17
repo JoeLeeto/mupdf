@@ -237,8 +237,19 @@ public class Document
 	 * @return
 	 */
 	public native Outline[] loadOutline();
+
+	/**
+	 * 创建目录迭代器,用于插入目录
+	 * @return
+	 */
 	public native OutlineIterator outlineIterator();
 	public native String getMetaData(String key);
+
+	/**
+	 * 添加Meta信息
+	 * @param key
+	 * @param value
+	 */
 	public native void setMetaData(String key, String value);
 
 	/**

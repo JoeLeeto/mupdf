@@ -219,6 +219,7 @@ class StoryTest
 
 			Device dev = writer.beginPage(mediabox);
 
+			// html 排版的内容写入
 			more = story.place(where, filled);
 
 			story.draw(dev, Matrix.Identity());
