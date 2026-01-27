@@ -3042,6 +3042,8 @@ fz_draw_close_device(fz_context *ctx, fz_device *devp)
 
 	/* pop and free the stacks */
 	if (dev->top > dev->resolve_spots)
+        // 遗留  item
+        // RuntimeException: items left on stack in draw device: 1
 		fz_throw(ctx, FZ_ERROR_ARGUMENT, "items left on stack in draw device: %d", dev->top);
 
 	if (dev->resolve_spots && dev->top)

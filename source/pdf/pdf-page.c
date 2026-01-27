@@ -809,6 +809,7 @@ pdf_page_obj_transform_box(fz_context *ctx, pdf_obj *pageobj, fz_rect *outbox, f
 	 * to PDF user space (arbitrary page origin, y ascending, UserUnit dpi). */
 
 	/* Make left-handed and scale by UserUnit */
+    // 页面缩放
 	*page_ctm = fz_scale(userunit, -userunit);
 
 	/* Rotate */
@@ -828,7 +829,51 @@ pdf_page_obj_transform_box(fz_context *ctx, pdf_obj *pageobj, fz_rect *outbox, f
 	if (cropbox.x1 - cropbox.x0 < 1 || cropbox.y1 - cropbox.y0 < 1)
 		cropbox = fz_unit_rect;
 
+    // 两个页面共享同一个内容Contents裁剪优化
+    // 优化点：应该取cropbox、mediabox的交集,避免两个页面显示相同区域
+    /*
+     4 0 obj
+    <<
+    /Type /Page
+    /MediaBox [ 0 0 418 595 ]              % 显示左半页
+    /CropBox [ 0 0 839.055 595.276 ]
+    /BleedBox [ 0 0 839.055 595.276 ]
+    /TrimBox [ 0 0 839.055 595.276 ]
+    /ArtBox [ 0 0 839.055 595.276 ]
+    /Parent 1 0 R
+    /Resources <<
+        /ProcSet [ /PDF /ImageC /Text ]
+        /ExtGState 82 0 R
+        /XObject 83 0 R
+        /Font 86 0 R
+         >>
+    /Contents 98 0 R                    % 指向同一个内容
+    endobj
+
+    5 0 obj
+    <<
+    /Type /Page
+    /MediaBox [ 421 0 839 595 ]            % 显示右半页
+    /CropBox [ 0 0 839.055 595.276 ]        % 然而 CropBox 设置又不准确,应设置 421
+    /BleedBox [ 0 0 839.055 595.276 ]
+    /TrimBox [ 0 0 839.055 595.276 ]
+    /ArtBox [ 0 0 839.055 595.276 ]
+    /Parent 1 0 R
+    /Resources <<
+        /ProcSet [ /PDF /ImageC /Text ]
+        /ExtGState 82 0 R
+        /XObject 83 0 R
+        /Font 86 0 R
+         >>
+    /Contents 98 0 R    % 指向同一个内容
+    endobj
+     * */
+    cropbox.x0 = fz_max(cropbox.x0, mediabox.x0);
+    cropbox.y0 = fz_max(cropbox.y0, mediabox.y0);
+
+
 	/* Translate page origin of CropBox to 0,0 */
+    // 根据转换矩阵 转化 cropbox
 	cropbox = fz_transform_rect(cropbox, *page_ctm);
 	*page_ctm = fz_concat(*page_ctm, fz_translate(-cropbox.x0, -cropbox.y0));
 }

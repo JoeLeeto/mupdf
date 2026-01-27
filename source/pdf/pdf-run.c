@@ -68,7 +68,7 @@ pdf_run_annot_with_usage(fz_context *ctx, pdf_document *doc, pdf_page *page, pdf
 		if (default_cs)
 			fz_set_default_colorspaces(ctx, dev, default_cs);
 
-        // 页面旋转处理
+        // 页面旋转、缩放、裁剪处理
 		pdf_page_transform(ctx, page, &mediabox, &page_ctm);
 
         // 标注标记，缩放，旋转
@@ -281,10 +281,16 @@ pdf_run_page_contents_with_usage_imp(fz_context *ctx, pdf_document *doc, pdf_pag
 		struct_parent_num = pdf_to_int_default(ctx, struct_parent, -1);
 
 		/* Clip content to CropBox if it is smaller than the MediaBox */
+        // 如果CropBox 内容小于 MediaBox，则将其剪辑到 CropBox
+        // 两个页面共享同一个内容Contents裁剪优化
+        // 优化点：应该取cropbox、mediabox的交集,避免两个页面显示相同区域
 		if (cropbox.x0 > mediabox.x0 || cropbox.x1 < mediabox.x1 || cropbox.y0 > mediabox.y0 || cropbox.y1 < mediabox.y1)
 		{
+            // 创建路径对象
 			path = fz_new_path(ctx);
+            // 绘制路径 到 path
 			fz_rectto(ctx, path, cropbox.x0, cropbox.y0, cropbox.x1, cropbox.y1);
+            // 裁剪渲染范围
 			fz_clip_path(ctx, dev, path, 1, ctm, fz_infinite_rect);
 		}
 
@@ -296,6 +302,7 @@ pdf_run_page_contents_with_usage_imp(fz_context *ctx, pdf_document *doc, pdf_pag
 
 		if (cropbox.x0 > mediabox.x0 || cropbox.x1 < mediabox.x1 || cropbox.y0 > mediabox.y0 || cropbox.y1 < mediabox.y1)
 		{
+            // 恢复渲染范围
 			fz_pop_clip(ctx, dev);
 		}
 
@@ -320,7 +327,7 @@ pdf_run_page_contents_with_usage_imp(fz_context *ctx, pdf_document *doc, pdf_pag
 void pdf_run_page_contents_with_usage(fz_context *ctx, pdf_page *page, fz_device *dev, fz_matrix ctm, const char *usage, fz_cookie *cookie)
 {
 	pdf_document *doc = page->doc;
-	int nocache;
+	int nocache,i;
 
 	nocache = !!(dev->hints & FZ_NO_CACHE);
 	if (nocache)
@@ -331,6 +338,33 @@ void pdf_run_page_contents_with_usage(fz_context *ctx, pdf_page *page, fz_device
 		pdf_run_page_contents_with_usage_imp(ctx, doc, page, dev, ctm, usage, cookie);
         // 回收交叉引用表未使用对象
         pdf_minimize_document(ctx,doc);
+
+        /*
+        // 避免缓存无限扩展
+        if(doc->num_type3_fonts > 512)
+        {
+            // 释放前部分,避免渲染使用的字体被释放
+            for (i=0; i < doc->num_type3_fonts/2; i++)
+            {
+                fz_try(ctx)
+                            // 剥离type3字体相关引用
+                            fz_decouple_type3_font(ctx, doc->type3_fonts[i], (void *)doc);
+                fz_always(ctx)
+                        // 释放元素
+                        fz_drop_font(ctx, doc->type3_fonts[i]);
+                fz_catch(ctx)
+                {
+                    // Swallow error, but continue dropping
+                    fz_rethrow_if(ctx, FZ_ERROR_SYSTEM);
+                    fz_report_error(ctx);
+                }
+            }
+            doc->num_type3_fonts = 0;
+            // 这个缓存也清空一下,否则上面清空了相关引用,还用缓存中的数据，找不到字形，导致渲染空白
+            // 不应该在加载字体的时候清理,应该放在渲染完一页后清理,避免渲染时,字体丢失,渲染空白,好像放这一样有问题,还是分段清理吧
+            pdf_empty_store(ctx,doc);
+        }
+        */
 	}
 	fz_always(ctx)
 	{

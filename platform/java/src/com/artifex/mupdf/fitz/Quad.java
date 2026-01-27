@@ -30,10 +30,10 @@ import java.util.Objects;
 public class Quad
 {
 	// 四边形的4个顶点坐标
-	public float ul_x, ul_y;
-	public float ur_x, ur_y;
-	public float ll_x, ll_y;
-	public float lr_x, lr_y;
+	public float ul_x, ul_y; // 左上
+	public float ur_x, ur_y; // 右上
+	public float ll_x, ll_y;  //左下
+	public float lr_x, lr_y; // 右下
 
 	public Quad(float ul_x, float ul_y, float ur_x, float ur_y, float ll_x, float ll_y, float lr_x, float lr_y) {
 		this.ul_x = ul_x;

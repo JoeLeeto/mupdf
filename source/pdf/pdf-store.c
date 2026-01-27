@@ -30,9 +30,12 @@ pdf_make_hash_key(fz_context *ctx, fz_store_hash *hash, void *key_)
 {
 	pdf_obj *key = (pdf_obj *)key_;
 
+    // 非间距对象，返回0
 	if (!pdf_is_indirect(ctx, key))
 		return 0;
+    // 对象编号
 	hash->u.pi.i = pdf_to_num(ctx, key);
+    // 对象内存地址
 	hash->u.pi.ptr = pdf_get_indirect_document(ctx, key);
 	return 1;
 }
@@ -83,12 +86,21 @@ static const fz_store_type pdf_obj_store_type =
 	NULL
 };
 
+/**
+ * 缓存item
+ * @param ctx
+ * @param key
+ * @param val
+ * @param itemsize 占用内存大小
+ */
 void
 pdf_store_item(fz_context *ctx, pdf_obj *key, void *val, size_t itemsize)
 {
 	void *existing;
 
+    // 不是这些类型就退出
 	assert(pdf_is_name(ctx, key) || pdf_is_array(ctx, key) || pdf_is_dict(ctx, key) || pdf_is_indirect(ctx, key));
+    // 缓存起来,内部会判断是否缓存大小超限制
 	existing = fz_store_item(ctx, key, val, itemsize, &pdf_obj_store_type);
 	if (existing)
 		fz_warn(ctx, "unexpectedly replacing entry in PDF store");
@@ -101,6 +113,12 @@ pdf_find_item(fz_context *ctx, fz_store_drop_fn *drop, pdf_obj *key)
 	return fz_find_item(ctx, drop, key, &pdf_obj_store_type);
 }
 
+/**
+ * 删除某个key的缓存
+ * @param ctx
+ * @param drop
+ * @param key
+ */
 void
 pdf_remove_item(fz_context *ctx, fz_store_drop_fn *drop, pdf_obj *key)
 {
@@ -117,6 +135,11 @@ pdf_filter_store(fz_context *ctx, void *doc_, void *key)
 	return (doc == key_doc);
 }
 
+/**
+ * 清空本书缓存
+ * @param ctx
+ * @param doc
+ */
 void
 pdf_empty_store(fz_context *ctx, pdf_document *doc)
 {
@@ -133,6 +156,11 @@ pdf_filter_locals(fz_context *ctx, void *doc_, void *key)
 	return (doc == key_doc && pdf_is_local_object(ctx, doc, obj));
 }
 
+/**
+ * 清除本文档的对象缓存
+ * @param ctx
+ * @param doc
+ */
 void pdf_purge_locals_from_store(fz_context *ctx, pdf_document *doc)
 {
 	fz_filter_store(ctx, pdf_filter_locals, doc, &pdf_obj_store_type);
@@ -140,6 +168,7 @@ void pdf_purge_locals_from_store(fz_context *ctx, pdf_document *doc)
 
 struct doc_num_info {
 	pdf_document *doc;
+    // 对象编号
 	int num;
 };
 
@@ -152,6 +181,12 @@ pdf_filter_object_number(fz_context *ctx, void *ref_, void *key_)
 	return (ref->doc == key_doc && ref->num == pdf_to_num(ctx, key_obj));
 }
 
+/**
+ * 通过对象编号,清除缓存
+ * @param ctx
+ * @param doc
+ * @param num
+ */
 void pdf_purge_object_from_store(fz_context *ctx, pdf_document *doc, int num)
 {
 	struct doc_num_info ref = { doc, num };

@@ -178,6 +178,11 @@ free_resources(fz_context *ctx, fz_font *font)
 	font: The font to decouple.
 
 	t3doc: The document to which the font may refer.
+
+内部函数，用于删除对Type3字体所持文档的引用。这在文档销毁期间被调用，以确保Type3字体正确清理。
+如果不进行此调用，Type3字体可以保留pdf_obj引用，以便进行永远不会发生的解释操作。这些引用不能在文档之后释放，因此此函数强制在流程的早期释放它们。
+font：要解耦的字体。
+t3doc：字体可能引用的文档。
 */
 void fz_decouple_type3_font(fz_context *ctx, fz_font *font, void *t3doc)
 {
@@ -977,6 +982,7 @@ static fz_matrix *
 fz_adjust_ft_glyph_width(fz_context *ctx, fz_font *font, int gid, fz_matrix *trm)
 {
 	/* Fudge the font matrix to stretch the glyph if we've substituted the font. */
+    // 如果我们替换了字体，则捏造字体矩阵来拉伸字形。
 	if (font->flags.ft_stretch && font->width_table /* && font->wmode == 0 */)
 	{
 		FT_Error fterr;
@@ -1308,10 +1314,12 @@ get_gid_bbox(fz_context *ctx, fz_font *font, int gid)
 
 	if (font->bbox_table == NULL) {
 		i = (font->glyph_count + 255)/256;
+        // 开启字形范围 缓存表
 		font->bbox_table = Memento_label(fz_malloc_array(ctx, i, fz_rect *), "bbox_table(top)");
 		memset(font->bbox_table, 0, sizeof(fz_rect *) * i);
 	}
 
+    // 扩容
 	if (font->bbox_table[gid>>8] == NULL) {
 		font->bbox_table[gid>>8] = Memento_label(fz_malloc_array(ctx, 256, fz_rect), "bbox_table");
 		for (i = 0; i < 256; i++) {
@@ -1340,6 +1348,7 @@ fz_bound_ft_glyph(fz_context *ctx, fz_font *font, int gid)
 	const float strength = 0.02f;
 	fz_matrix trm = fz_identity;
 
+    // 调整字形宽度
 	fz_adjust_ft_glyph_width(ctx, font, gid, &trm);
 
 	if (font->flags.fake_italic)
@@ -1361,6 +1370,7 @@ fz_bound_ft_glyph(fz_context *ctx, fz_font *font, int gid)
 		fz_warn(ctx, "FT_Set_Char_Size(%s,%d,72): %s", font->name, scale, ft_error_string(fterr));
 	FT_Set_Transform(face, &m, &v);
 
+    // 加载字形
 	fterr = FT_Load_Glyph(face, gid, FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING);
 	if (fterr)
 	{
@@ -1377,6 +1387,7 @@ fz_bound_ft_glyph(fz_context *ctx, fz_font *font, int gid)
 		FT_Outline_Translate(&face->glyph->outline, -strength * 0.5f * scale, -strength * 0.5f * scale);
 	}
 
+    // 在字形轮廓glyph->outline中, 查找 字形范围
 	FT_Outline_Get_CBox(&face->glyph->outline, &cbox);
 	fz_ft_unlock(ctx);
 	bounds->x0 = cbox.xMin * recip;
@@ -1772,14 +1783,25 @@ fz_render_t3_glyph_direct(fz_context *ctx, fz_device *dev, fz_font *font, int gi
 	font->t3run(ctx, font->t3doc, font->t3resources, font->t3procs[gid], dev, ctm, gstate, def_cs);
 }
 
+/**
+ * 查找字形的矩形范围
+ * @param ctx
+ * @param font 字体
+ * @param gid 字形id
+ * @param trm 转换矩阵，将字形矩阵坐标，转换为page坐标
+ * @return
+ */
 fz_rect
 fz_bound_glyph(fz_context *ctx, fz_font *font, int gid, fz_matrix trm)
 {
 	fz_rect rect;
+
+    // 从字形范围表中 取内存空间
 	fz_rect *r = get_gid_bbox(ctx, font, gid);
 	if (r)
 	{
 		/* If the bbox is infinite or empty, distrust it */
+        // 如果 bbox 是无限的或空的，则不信任它
 		if (fz_is_infinite_rect(*r) || fz_is_empty_rect(*r))
 		{
 			/* Get the real size from the glyph */
@@ -1802,6 +1824,7 @@ fz_bound_glyph(fz_context *ctx, fz_font *font, int gid, fz_matrix trm)
 				r->y1 = 0.0000001f;
 			}
 		}
+        // 否则使用缓存中的字形范围
 		rect = *r;
 	}
 	else

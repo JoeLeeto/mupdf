@@ -139,6 +139,7 @@ fz_calloc_no_throw(fz_context *ctx, size_t count, size_t size)
 void *
 fz_realloc(fz_context *ctx, void *p, size_t size)
 {
+    // 基于给定地址 扩容内存
     //__android_log_print(ANDROID_LOG_ERROR, "xzcmem", "fz_realloc,size = %d",size);
     if(size == 25857450)
     {

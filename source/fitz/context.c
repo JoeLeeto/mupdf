@@ -210,6 +210,14 @@ fz_init_error_context(fz_context *ctx)
 	ctx->warn.count = 0;
 }
 
+/**
+ * 创建上下文
+ * @param alloc
+ * @param locks
+ * @param max_store 最大可缓存大小，一些pdf文件中字体较多,避免内存不足，需要限制一下，不要无限大
+ * @param version
+ * @return
+ */
 fz_context *
 fz_new_context_imp(const fz_alloc_context *alloc, const fz_locks_context *locks, size_t max_store, const char *version)
 {
@@ -255,6 +263,7 @@ fz_new_context_imp(const fz_alloc_context *alloc, const fz_locks_context *locks,
 	/* Now initialise sections that are shared */
 	fz_try(ctx)
 	{
+        // 缓存上下文，如：字体缓存
 		fz_new_store_context(ctx, max_store);
 		fz_new_glyph_cache_context(ctx);
 		fz_new_colorspace_context(ctx);

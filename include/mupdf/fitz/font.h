@@ -803,6 +803,7 @@ struct fz_font
 	int glyph_count;
 
 	/* per glyph bounding box cache. */
+    // 字形范围，缓存
 	fz_rect **bbox_table;
 	int use_glyph_bbox;
 

@@ -525,10 +525,15 @@ struct pdf_document
 	pdf_free_doc_event_data_cb *free_event_data_cb;
 	void *event_cb_data;
 
+    // type3字体缓存,已缓存数
 	int num_type3_fonts;
+	int type3_font_clean_index,num_type3_fonts_last;
+    // type3字体缓存,内存容量,不足时,会扩容
 	int max_type3_fonts;
+    // type3字体缓存
 	fz_font **type3_fonts;
 
+    // 编辑pdf文件,添加字体时用到,用于缓存添加的字体
 	struct {
 		fz_hash_table *fonts;
 	} resources;

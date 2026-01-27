@@ -1556,6 +1556,7 @@ pdf_load_font_descriptor(fz_context *ctx, pdf_document *doc, pdf_font_desc *font
 	obj3 = pdf_dict_get(ctx, dict, PDF_NAME(FontFile3));
 	obj = obj1 ? obj1 : obj2 ? obj2 : obj3;
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_font_descriptor,fontname = %s",fontname);
     __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_font_descriptor,obj = %p",obj);
 
     //  间接对象 (存在该字段,说明字体内嵌到pdf文件内了)
@@ -1676,15 +1677,20 @@ pdf_load_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *dict)
 	pdf_obj *subtype;
 	pdf_obj *dfonts;
 	pdf_obj *charprocs;
+	pdf_obj *baseFont = NULL,*fontName = NULL;
 	pdf_obj *tmp_key = dict;
 	pdf_font_desc *fontdesc = NULL;
-	int type3 = 0;
+	int type3 = 0,i = 0;
 
     subtype = pdf_dict_get(ctx, dict, PDF_NAME(Subtype));
     dfonts = pdf_dict_get(ctx, dict, PDF_NAME(DescendantFonts));
     charprocs = pdf_dict_get(ctx, dict, PDF_NAME(CharProcs));
+    baseFont = pdf_dict_get(ctx, dict, PDF_NAME(BaseFont));
 
     // 优化点:不存在FontFile2、FontFile、FontFile3字段时(会加载操作系统字体),调整key,避免不命中缓存
+    // 优化点2：有可能其他Subtype类型,如：CIDFontType0，FontDescriptor中也不存在这3字段
+    // 优化点3：有可能其他Subtype类型,如：TrueType，FontDescriptor中存在FontFile相关字段，但FontFile指向不同对象，但这些对象内容完全一样
+    //          (这种情况，/Type /Font 同级字段中没有/CIDSystemInfo字段，BaseFont/FontName 字段值都一样(可用作key?))
     if (pdf_name_eq(ctx, subtype, PDF_NAME(Type0)))
     {
         if (dfonts)
@@ -1698,15 +1704,71 @@ pdf_load_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *dict)
                 obj1 = pdf_dict_get(ctx, descriptor, PDF_NAME(FontFile));
                 obj2 = pdf_dict_get(ctx, descriptor, PDF_NAME(FontFile2));
                 obj3 = pdf_dict_get(ctx, descriptor, PDF_NAME(FontFile3));
+                fontName = pdf_dict_get(ctx, descriptor, PDF_NAME(FontName));
                 if(cidinfo && obj1 == NULL && obj2 == NULL && obj3 == NULL)
                 {
                     tmp_key = cidinfo;
                 }
             }
         }
+    }
+    else if(pdf_name_eq(ctx, subtype, PDF_NAME(Type3)))
+    {
+        /**
+         * Type3 奇葩，/FontDescriptor 字段在/Type /Font 同级
+         <<
+            /FirstChar 0
+            /Subtype /Type3
+            /Type /Font
+            /FontDescriptor 11 0 R
+            /CharProcs
+            <<
+            /g2B73 42 0 R
+            /g0 13 0 R
+            >>
+            /FontBBox [100 120 900 -880]
+            /Encoding
+            <<
+            /Type /Encoding
+            /Differences [0 /g0 /g0 /g0 /g0 /g0 /g0 /g0 ....]
+            >>
+            /FontMatrix [0.001 0 0 -0.001 0 0]
+            /ToUnicode 43 0 R
+            /LastChar 158
+            /Widths [1000 0 0 0 .......0 0 0 0 0 1000]
+            /CIDToGIDMap /Identity
+        >>
+         * */
+        pdf_obj *descriptor = pdf_dict_get(ctx, dict, PDF_NAME(FontDescriptor));
+        if(descriptor)
+        {
+            // 不能通过名称缓存，名称相同，内容流 不一样相同
+            //fontName = pdf_dict_get(ctx, descriptor, PDF_NAME(FontName));
+            // 直接用FontDescriptor 间接对象做key，相同名称，不同内容流，FontDescriptor对象肯定不同
+            //      但是即使/FontDescriptor相同，Type3字体中，/Differences、/LastChar、【/ToUnicode】 存在差异
+            //fontName = descriptor;
+            //  通过/ToUnicode缓存,基本无线,每个都不一样
+            //fontName = pdf_dict_get(ctx, dict, PDF_NAME(ToUnicode));
+        }
 
     }
 
+    // 优化点：使用BaseFont做key，优化以上3个问题
+    //      但是有的文件不存在该字段,避免保存缓存时pdf_store_item中的断言失败
+    //      可能在FontDescriptor中,存在/FontName
+    if(baseFont)
+    {
+        tmp_key = baseFont;
+    }
+    else
+    {
+        if(fontName){
+            tmp_key = fontName;
+        }
+    }
+
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_font,subtype = %s,baseFont = %p,%s;fontName = %p,%d",
+                        pdf_to_name(ctx,subtype),baseFont,pdf_to_name(ctx,baseFont),fontName,pdf_to_num(ctx,fontName));
 
     // ctx->store 缓存中 是否存在 该字体
     // 用整个字体字典 作为 key,有一个字段不同,缓存都无效了,导致内存飙升不降
@@ -1720,9 +1782,9 @@ pdf_load_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *dict)
 		}
 		return fontdesc;
 	}
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_font,fontdesc no cache");
 
 
-    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_font,subtype = %s",pdf_to_name(ctx,subtype));
 	if (pdf_name_eq(ctx, subtype, PDF_NAME(Type0)))
 		fontdesc = pdf_load_type0_font(ctx, doc, dict);
 	else if (pdf_name_eq(ctx, subtype, PDF_NAME(Type1)))
@@ -1772,9 +1834,58 @@ pdf_load_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *dict)
 				fontdesc->t3loading = 0;
 			fz_catch(ctx)
 			{
-				pdf_remove_item(ctx, fontdesc->storable.drop, dict);
+                // 出错了,删掉缓存
+				pdf_remove_item(ctx, fontdesc->storable.drop, tmp_key);
 				fz_rethrow(ctx);
 			}
+
+            // 避免缓存无限扩展
+            if(doc->num_type3_fonts > 400)
+            {
+                // 释放前部分,避免渲染使用的字体被释放
+                doc->num_type3_fonts_last = doc->num_type3_fonts;
+                doc->type3_font_clean_index = doc->num_type3_fonts/2;
+                for (i=0; i < doc->type3_font_clean_index; i++)
+                {
+                    fz_try(ctx)
+                        // 剥离type3字体相关引用
+                        fz_decouple_type3_font(ctx, doc->type3_fonts[i], (void *)doc);
+                    fz_always(ctx)
+                        // 释放元素
+                        fz_drop_font(ctx, doc->type3_fonts[i]);
+                    fz_catch(ctx)
+                    {
+                        // Swallow error, but continue dropping
+                        fz_rethrow_if(ctx, FZ_ERROR_SYSTEM);
+                        fz_report_error(ctx);
+                    }
+                }
+                doc->num_type3_fonts = 0;
+                // 这个缓存也清空一下,否则上面清空了相关引用,还用缓存中的数据，找不到字形，导致渲染空白
+                // 不应该在加载字体的时候清理,应该放在渲染完一页后清理,避免渲染时,字体丢失,渲染空白,好像放这一样有问题,还是分段清理吧
+                pdf_empty_store(ctx,doc);
+            }
+
+            // 前部分用的差不多了,清理后部分
+            int gap = doc->type3_font_clean_index - doc->num_type3_fonts;
+            if(gap > 0 && gap < 5)
+            {
+                for (i=doc->type3_font_clean_index; i < doc->num_type3_fonts_last; i++)
+                {
+                    fz_try(ctx)
+                        fz_decouple_type3_font(ctx, doc->type3_fonts[i], (void *)doc);
+                    fz_always(ctx)
+                        fz_drop_font(ctx, doc->type3_fonts[i]);
+                    fz_catch(ctx)
+                    {
+                        fz_rethrow_if(ctx, FZ_ERROR_SYSTEM);
+                        fz_report_error(ctx);
+                    }
+                }
+                doc->type3_font_clean_index = 0;
+                doc->num_type3_fonts_last = 0;
+                pdf_empty_store(ctx,doc);
+            }
 		}
 	}
 	fz_catch(ctx)

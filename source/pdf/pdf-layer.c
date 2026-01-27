@@ -296,6 +296,7 @@ pdf_select_layer_config(fz_context *ctx, pdf_document *doc, int config)
 
 	desc = pdf_read_ocg(ctx, doc);
 
+    // 优化点：内容太多，解析太耗时，可忽略掉该字段
 	obj = pdf_dict_get(ctx, pdf_dict_get(ctx, pdf_trailer(ctx, doc), PDF_NAME(Root)), PDF_NAME(OCProperties));
 	if (!obj)
 	{

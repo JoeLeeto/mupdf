@@ -54,7 +54,10 @@ pdf_load_type3_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *d
 
 	fz_var(fontdesc);
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_type3_font,num_type3_fonts = %d,max_type3_fonts = %d",
+                        doc->num_type3_fonts,doc->max_type3_fonts);
 	/* Make a new type3 font entry in the document */
+    // type3字体缓存,扩容
 	if (doc->num_type3_fonts == doc->max_type3_fonts)
 	{
 		int new_max = doc->max_type3_fonts * 2;
@@ -208,6 +211,7 @@ pdf_load_type3_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *d
 		fz_rethrow(ctx);
 	}
 
+    // 缓存一个type3字体
 	doc->type3_fonts[doc->num_type3_fonts++] = fz_keep_font(ctx, font);
 
 	return fontdesc;

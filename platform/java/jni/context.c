@@ -153,7 +153,7 @@ static int init_base_context(JNIEnv *env)
 		(void)pthread_mutex_init(&mutexes[i], NULL);
 #endif
 
-    // 环境变量 FZ_JAVA_STORE_SIZE 值
+    // 环境变量 FZ_JAVA_STORE_SIZE 值,最大缓存大小
 	env_fz_store_size = getenv("FZ_JAVA_STORE_SIZE");
 	if (env_fz_store_size)
 		fz_store_size = fz_atoz(env_fz_store_size);

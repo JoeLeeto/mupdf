@@ -53,7 +53,9 @@ struct fz_store
 	fz_hash_table *hash;
 
 	/* We keep track of the size of the store, and keep it below max. */
+    // 最大可缓存大小
 	size_t max;
+    // 当前缓存大小
 	size_t size;
 
 	int defer_reap_count;
@@ -64,6 +66,7 @@ struct fz_store
 void
 fz_new_store_context(fz_context *ctx, size_t max)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_new_store_context,max = %d",max);
 	fz_store *store;
 	store = fz_malloc_struct(ctx, fz_store);
 	fz_try(ctx)
@@ -520,11 +523,14 @@ fz_store_item(fz_context *ctx, void *key, void *val_, size_t itemsize, const fz_
 		val->refs++;
 	}
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_store_item, max = %d",store->max);
 	/* If we haven't got an infinite store, check for space within it */
+    // 检查缓存大小，是否超限
 	if (store->max != FZ_STORE_UNLIMITED)
 	{
 		/* FIXME: Overflow? */
 		size = store->size + itemsize;
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_store_item,size = %d",size);
 		if (size > store->max)
 		{
 			FZ_LOG_STORE(ctx, "Store size exceeded: item=%zu, size=%zu, max=%zu\n",
@@ -536,6 +542,7 @@ fz_store_item(fz_context *ctx, void *key, void *val_, size_t itemsize, const fz_
 				/* First, do any outstanding reaping, even if defer_reap_count > 0 */
 				if (store->needs_reaping)
 				{
+                    // 从LRU末尾删除
 					do_reap(ctx); /* Drops alloc lock */
 					fz_lock(ctx, FZ_LOCK_ALLOC);
 				}
@@ -587,10 +594,11 @@ fz_find_item(fz_context *ctx, fz_store_drop_fn *drop, void *key, const fz_store_
 	if (!key)
 		return NULL;
 
-    // 计算hashcode
+    // 是否指定hash值计算函数
 	if (type->make_hash_key)
 	{
 		hash.drop = drop;
+        // 计算hashcode，返回0，则 没有hash值
 		use_hash = type->make_hash_key(ctx, &hash, key);
 	}
 
@@ -607,12 +615,15 @@ fz_find_item(fz_context *ctx, fz_store_drop_fn *drop, void *key, const fz_store_
         // 对比key查找
 		for (item = store->head; item; item = item->next)
 		{
+            // 通过指定的key对比函数对比
 			if (item->val->drop == drop && !type->cmp_key(ctx, item->key, key))
 				break;
 		}
 	}
+    // 找到了
 	if (item)
 	{
+        // LRU缓存，移动位置
 		/* LRU the block. This also serves to ensure that any item
 		 * picked up from the hash before it has made it into the
 		 * linked list does not get whipped out again due to the

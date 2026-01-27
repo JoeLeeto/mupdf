@@ -2241,8 +2241,10 @@ pdf_drop_document_imp(fz_context *ctx, fz_document *doc_)
 	for (i=0; i < doc->num_type3_fonts; i++)
 	{
 		fz_try(ctx)
+        // 剥离type3字体相关引用
 			fz_decouple_type3_font(ctx, doc->type3_fonts[i], (void *)doc);
 		fz_always(ctx)
+        // 释放元素
 			fz_drop_font(ctx, doc->type3_fonts[i]);
 		fz_catch(ctx)
 		{
@@ -2252,11 +2254,27 @@ pdf_drop_document_imp(fz_context *ctx, fz_document *doc_)
 		}
 	}
 
+    // 分段清理后，清理后部分
+    for (i=doc->type3_font_clean_index; i < doc->num_type3_fonts_last; i++)
+    {
+        fz_try(ctx)
+            fz_decouple_type3_font(ctx, doc->type3_fonts[i], (void *)doc);
+        fz_always(ctx)
+            fz_drop_font(ctx, doc->type3_fonts[i]);
+        fz_catch(ctx)
+        {
+            fz_rethrow_if(ctx, FZ_ERROR_SYSTEM);
+            fz_report_error(ctx);
+        }
+    }
+
+    // 释放type3字体缓存-数组
 	fz_free(ctx, doc->type3_fonts);
 
 	pdf_drop_ocg(ctx, doc);
 
-	pdf_empty_store(ctx, doc);
+	// 清空缓存
+    pdf_empty_store(ctx, doc);
 
 	pdf_lexbuf_fin(ctx, &doc->lexbuf.base);
 
@@ -5566,6 +5584,7 @@ void pdf_drop_local_xref(fz_context *ctx, pdf_xref *xref)
 void pdf_drop_local_xref_and_resources(fz_context *ctx, pdf_document *doc)
 {
 	pdf_purge_local_font_resources(ctx, doc);
+    // 清除本文档的对象缓存
 	pdf_purge_locals_from_store(ctx, doc);
 	pdf_drop_local_xref(ctx, doc->local_xref);
 	doc->local_xref = NULL;

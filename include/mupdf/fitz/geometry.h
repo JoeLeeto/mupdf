@@ -229,7 +229,9 @@ static inline fz_point fz_make_point(float x, float y)
 
 typedef struct
 {
+    // 左上角
 	float x0, y0;
+    // 右下角
 	float x1, y1;
 } fz_rect;
 
@@ -272,6 +274,7 @@ FZ_DATA extern const fz_irect fz_empty_irect;
 
 /**
 	An infinite rectangle.
+    一个无限长的矩形
 */
 FZ_DATA extern const fz_rect fz_infinite_rect;
 FZ_DATA extern const fz_irect fz_infinite_irect;
