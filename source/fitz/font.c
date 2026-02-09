@@ -991,12 +991,15 @@ fz_adjust_ft_glyph_width(fz_context *ctx, fz_font *font, int gid, fz_matrix *trm
 		float realw;
 
 		fz_ft_lock(ctx);
+        // 获取推进距离,即 字间距
 		fterr = FT_Get_Advance(font->ft_face, gid, FT_LOAD_NO_SCALE | FT_LOAD_NO_HINTING | FT_LOAD_IGNORE_TRANSFORM, &adv);
 		fz_ft_unlock(ctx);
 		if (fterr && fterr != FT_Err_Invalid_Argument)
 			fz_warn(ctx, "FT_Get_Advance(%s,%d): %s", font->name, gid, ft_error_string(fterr));
 
+        // 单位
 		realw = adv * 1000.0f / ((FT_Face)font->ft_face)->units_per_EM;
+        // 字体宽度
 		if (gid < font->width_count)
 			subw = font->width_table[gid];
 		else
@@ -1041,8 +1044,10 @@ do_ft_render_glyph(fz_context *ctx, fz_font *font, int gid, fz_matrix trm, int a
 
 	float strength = fz_matrix_expansion(trm) * 0.02f;
 
+    // 缩放字形宽度,结果保存至 trm
 	fz_adjust_ft_glyph_width(ctx, font, gid, &trm);
 
+    // 是否斜体,是 则 扩展水平范围
 	if (font->flags.fake_italic)
 		trm = fz_pre_shear(trm, SHEAR, 0);
 
@@ -1059,10 +1064,12 @@ do_ft_render_glyph(fz_context *ctx, fz_font *font, int gid, fz_matrix trm, int a
 		v.x = 0;
 		v.y = 0;
 
+        // 设置字符大小
 		fterr = FT_Set_Char_Size(face, 64 * scale, 64 * scale, 72, 72);
 		if (fterr)
 			fz_warn(ctx, "FT_Set_Char_Size(%s,%d,72): %s", font->name, (int)(64*scale), ft_error_string(fterr));
 		FT_Set_Transform(face, &m, &v);
+        // 加载一个字形
 		fterr = FT_Load_Glyph(face, gid, FT_LOAD_NO_BITMAP | FT_LOAD_TARGET_MONO);
 		if (fterr)
 		{
@@ -1097,6 +1104,7 @@ retry_unhinted:
 		if (fterr)
 			fz_warn(ctx, "FT_Set_Char_Size(%s,65536,72): %s", font->name, ft_error_string(fterr));
 		FT_Set_Transform(face, &m, &v);
+        // 加载一个字形
 		fterr = FT_Load_Glyph(face, gid, FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING);
 		if (fterr)
 		{
@@ -1111,6 +1119,9 @@ retry_unhinted:
 		FT_Outline_Translate(&face->glyph->outline, -strength * 32, -strength * 32);
 	}
 
+    // 渲染一个字形
+    // FT_RENDER_MODE_NORMAL：表示生成位图是RGB888格式
+    // FT_RENDER_MODE_MONO：表示生成位图每个像素是1位的(黑白图)
 	fterr = FT_Render_Glyph(face->glyph, aa > 0 ? FT_RENDER_MODE_NORMAL : FT_RENDER_MODE_MONO);
 	if (fterr)
 	{
@@ -1120,6 +1131,7 @@ retry_unhinted:
 			fz_warn(ctx, "FT_Render_Glyph(%s,%d,FT_RENDER_MODE_MONO): %s", font->name, gid, ft_error_string(fterr));
 		return NULL;
 	}
+    // 返回渲染结果
 	return face->glyph;
 }
 
@@ -1155,7 +1167,8 @@ fz_render_ft_glyph_pixmap(fz_context *ctx, fz_font *font, int gid, fz_matrix trm
 fz_glyph *
 fz_render_ft_glyph(fz_context *ctx, fz_font *font, int gid, fz_matrix trm, int aa)
 {
-	FT_GlyphSlot slot = do_ft_render_glyph(ctx, font, gid, trm, aa);
+	// 调用freetype库,渲染一个字形,返回渲染结果,位图保存在 FT_GlyphSlot->bitmap
+    FT_GlyphSlot slot = do_ft_render_glyph(ctx, font, gid, trm, aa);
 	fz_glyph *glyph = NULL;
 
 	if (slot == NULL)
@@ -1166,6 +1179,7 @@ fz_render_ft_glyph(fz_context *ctx, fz_font *font, int gid, fz_matrix trm, int a
 
 	fz_try(ctx)
 	{
+        // 获取字形位图,封装成fz_glyph
 		glyph = glyph_from_ft_bitmap(ctx, slot->bitmap_left, slot->bitmap_top, &slot->bitmap);
 	}
 	fz_always(ctx)
@@ -1780,6 +1794,8 @@ fz_render_t3_glyph_direct(fz_context *ctx, fz_device *dev, fz_font *font, int gi
 	}
 
 	ctm = fz_concat(font->t3matrix, trm);
+    // 调用字体渲染方法
+    // 指向  pdf_run_glyph_func
 	font->t3run(ctx, font->t3doc, font->t3resources, font->t3procs[gid], dev, ctm, gstate, def_cs);
 }
 

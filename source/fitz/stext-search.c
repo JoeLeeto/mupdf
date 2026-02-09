@@ -71,30 +71,45 @@ static float largest_size_in_line(fz_stext_line *line)
 	return size;
 }
 
+/**
+ * 在行中查找触摸的字符
+ * @param line
+ * @param idx 行中字符数
+ * @param q 触摸点
+ * @return
+ */
 static int find_closest_in_line(fz_stext_line *line, int idx, fz_point q)
 {
 	fz_stext_char *ch;
 	float closest_dist = 1e30f;
+    // 初始化,选中行中最后一个字符
 	int closest_idx = idx;
 	float d1, d2;
 
+    // 一半行高
 	float hsize = largest_size_in_line(line) / 2;
+    // 垂直方向
 	fz_point vdir = fz_make_point(-line->dir.y, line->dir.x);
+    // 行方向
 	fz_point hdir = line->dir;
 
 	// Compute mid-line from quads!
+    // 行的中线
 	fz_point p1 = fz_make_point(
 		(line->first_char->quad.ll.x + line->first_char->quad.ul.x) / 2,
 		(line->first_char->quad.ll.y + line->first_char->quad.ul.y) / 2
 	);
 
 	// Signed distance perpendicular mid-line (positive is below)
+    // 触摸点在行外的情况
 	float vdist = linedist(p1, vdir, q);
 	if (vdist < -hsize)
 		return idx;
 	if (vdist > hsize)
+        // 在行的下方
 		return idx + line_length(line);
 
+    // 触摸点在行内的情况
 	for (ch = line->first_char; ch; ch = ch->next)
 	{
 		if (ch->bidi & 1)
@@ -104,10 +119,11 @@ static int find_closest_in_line(fz_stext_line *line, int idx, fz_point q)
 		}
 		else
 		{
+            // bidi为0：从左往右
+            // 计算触摸点,与 字符 左下角、右下角的水平距离,q - ch
 			d1 = fz_abs(linedist(ch->quad.ll, hdir, q));
 			d2 = fz_abs(linedist(ch->quad.lr, hdir, q));
 		}
-
 		if (d1 < closest_dist)
 		{
 			closest_dist = d1;
@@ -120,6 +136,7 @@ static int find_closest_in_line(fz_stext_line *line, int idx, fz_point q)
 			closest_idx = idx + 1;
 		}
 
+        // 累加字符数
 		++idx;
 	}
 
@@ -131,22 +148,35 @@ static int find_closest_in_page(fz_stext_page *page, fz_point q)
 	fz_stext_block *block;
 	fz_stext_line *line;
 	fz_stext_line *closest_line = NULL;
+    // 整页的第几个字符
 	int closest_idx = 0;
+    // 初始化距离无限大
 	float closest_vdist = 1e30f;
 	float closest_hdist = 1e30f;
+    // 累加字符数
 	int idx = 0;
 
+    // 遍历块
 	for (block = page->first_block; block; block = block->next)
 	{
+        // 非文本,跳过
 		if (block->type != FZ_STEXT_BLOCK_TEXT)
 			continue;
+        // 遍历文本块中的行
 		for (line = block->u.t.first_line; line; line = line->next)
 		{
+            // 根据各个字符大小,统计行的高度,即最大字符的字符大小 / 2
 			float hsize = largest_size_in_line(line) / 2;
+            // 行的方向
 			fz_point hdir = line->dir;
+            //__android_log_print(ANDROID_LOG_ERROR, "xzc", "find_closest_in_page,hdir(%f,%f)",hdir.x,hdir.y);
+            // 构建行的垂直方向
+            // 水平(1,0) -> (0,1)
+            // 垂直(0,1) -> (-1,0)
 			fz_point vdir = fz_make_point(-line->dir.y, line->dir.x);
 
 			// Compute mid-line from quads!
+            // 计算 行 中线 的两个端点
 			fz_point p1 = fz_make_point(
 				(line->first_char->quad.ll.x + line->first_char->quad.ul.x) / 2,
 				(line->first_char->quad.ll.y + line->first_char->quad.ul.y) / 2
@@ -155,28 +185,40 @@ static int find_closest_in_page(fz_stext_page *page, fz_point q)
 				(line->last_char->quad.lr.x + line->last_char->quad.ur.x) / 2,
 				(line->last_char->quad.lr.y + line->last_char->quad.ur.y) / 2
 			);
+            //__android_log_print(ANDROID_LOG_ERROR, "xzc", "find_closest_in_page,q(%f,%f)",q.x,q.y);
+            //__android_log_print(ANDROID_LOG_ERROR, "xzc", "find_closest_in_page,p1(%f,%f)",p1.x,p1.y);
+            //__android_log_print(ANDROID_LOG_ERROR, "xzc", "find_closest_in_page,p2(%f,%f)",p2.x,p2.y);
 
-			// Signed distance perpendicular mid-line (positive is below)
+			// Signed distance perpendicular mid-line (positive is below) (pdf文档,左上为原点)
+            // 垂直中线的距离（正数表示 触摸点在中线下方,即 q - p1）
+            // 两点间的垂直距离   vdir:(-1,0),即 文字竖排版,保留的就是x上的距离
 			float vdist = linedist(p1, vdir, q);
 
 			// Signed distance tangent to mid-line from end points (positive is to end)
+            // 从端点到中线切线的距离（正数表示到终点）
+            // 触摸点 与 中线端点 的水平距离,hdir: (0,1)
 			float hdist1 = linedist(p1, hdir, q);
 			float hdist2 = linedist(p2, hdir, q);
 
 			// Within the line itself!
+            // 在行内
 			if (vdist >= -hsize && vdist <= hsize && (hdist1 > 0) != (hdist2 > 0))
 			{
+                //__android_log_print(ANDROID_LOG_ERROR, "xzc", "find_closest_in_page,get");
 				closest_vdist = 0;
 				closest_hdist = 0;
 				closest_line = line;
 				closest_idx = idx;
+                // 优化点：找到在行内的了,直接退出循环
 			}
 			else
 			{
 				// Vertical distance from mid-line.
+                // 与中线的垂直距离
 				float avdist = fz_abs(vdist);
 
 				// Horizontal distance from closest end-point
+                // 与最近点的水平距离
 				float ahdist = fz_min(fz_abs(hdist1), fz_abs(hdist2));
 
 				if (avdist < hsize)
@@ -202,11 +244,12 @@ static int find_closest_in_page(fz_stext_page *page, fz_point q)
 					}
 				}
 			}
-
+            // 累加字符数
 			idx += line_length(line);
 		}
 	}
 
+    // 找到了行,在查找行中的字符
 	if (closest_line)
 		return find_closest_in_line(closest_line, closest_idx, q);
 
@@ -220,6 +263,14 @@ struct callbacks
 	void *arg;
 };
 
+/**
+ * 复制文本、获取下划线四边形都是调用该方法
+ * @param ctx
+ * @param page
+ * @param a
+ * @param b
+ * @param cb
+ */
 static void
 fz_enumerate_selection(fz_context *ctx, fz_stext_page *page, fz_point a, fz_point b, struct callbacks *cb)
 {
@@ -229,8 +280,10 @@ fz_enumerate_selection(fz_context *ctx, fz_stext_page *page, fz_point a, fz_poin
 	int idx, start, end;
 	int inside;
 
+    // 从page block块中查找最近的位置,字符索引
 	start = find_closest_in_page(page, a);
 	end = find_closest_in_page(page, b);
+    //__android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_enumerate_selection,start = %d,end = %d",start,end);
 
 	if (start > end)
 		idx = start, start = end, end = idx;
@@ -240,14 +293,18 @@ fz_enumerate_selection(fz_context *ctx, fz_stext_page *page, fz_point a, fz_poin
 
 	inside = 0;
 	idx = 0;
+    // 遍历块
 	for (block = page->first_block; block; block = block->next)
 	{
 		if (block->type != FZ_STEXT_BLOCK_TEXT)
 			continue;
+        // 遍历块 中 行
 		for (line = block->u.t.first_line; line; line = line->next)
 		{
+            // 遍历行 中 字符
 			for (ch = line->first_char; ch; ch = ch->next)
 			{
+                //__android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_enumerate_selection,line = %p,ch = %d",line,ch->c);
 				if (!inside)
 					if (idx == start)
 						inside = 1;
@@ -355,6 +412,7 @@ int is_near(float hfuzz, float vfuzz, fz_point hdir, fz_point end, fz_point p1, 
 
 static void on_highlight_char(fz_context *ctx, void *arg, fz_stext_line *line, fz_stext_char *ch)
 {
+    //__android_log_print(ANDROID_LOG_ERROR, "xzc", "on_highlight_char,ch = %d",ch->c);
 	struct highlight *hits = arg;
 	float vfuzz = hits->vfuzz * ch->size;
 	float hfuzz = hits->hfuzz * ch->size;
@@ -368,6 +426,8 @@ static void on_highlight_char(fz_context *ctx, void *arg, fz_stext_line *line, f
 	{
 		fz_quad *end = &hits->box[hits->len-1];
 
+        // 不需要拆分矩形,合并到前一个矩形即可
+        // 水平方向
 		if (is_near(hfuzz, vfuzz, dir, end->lr, ch->quad.ll, ch->quad.lr) &&
 			is_near(hfuzz, vfuzz, dir, end->ur, ch->quad.ul, ch->quad.ur))
 		{
@@ -376,6 +436,7 @@ static void on_highlight_char(fz_context *ctx, void *arg, fz_stext_line *line, f
 			return;
 		}
 
+        // 垂直方向
 		if (is_near(hfuzz, vfuzz, dir, end->ll, ch->quad.lr, ch->quad.ll) &&
 			is_near(hfuzz, vfuzz, dir, end->ul, ch->quad.ur, ch->quad.ul))
 		{
@@ -391,6 +452,7 @@ static void on_highlight_char(fz_context *ctx, void *arg, fz_stext_line *line, f
 
 static void on_highlight_line(fz_context *ctx, void *arg, fz_stext_line *line)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "on_highlight_line");
 }
 
 int
@@ -402,9 +464,12 @@ fz_highlight_selection(fz_context *ctx, fz_stext_page *page, fz_point a, fz_poin
 	hits.len = 0;
 	hits.cap = max_quads;
 	hits.box = quads;
+    // 水平方向,间隔多大,就拆分四边形
+    // 设置为0,每一个字符单独为一个矩形
 	hits.hfuzz = 0.5f; /* merge large gaps */
 	hits.vfuzz = 0.1f;
 
+    // 回调
 	cb.on_char = on_highlight_char;
 	cb.on_line = on_highlight_line;
 	cb.arg = &hits;
@@ -450,9 +515,11 @@ fz_copy_selection(fz_context *ctx, fz_stext_page *page, fz_point a, fz_point b, 
 	{
 		cb.on_char = on_copy_char;
 		cb.on_line = crlf ? on_copy_line_crlf : on_copy_line_lf;
+        // 在回调中,保存字符
 		cb.arg = buffer;
 
 		fz_enumerate_selection(ctx, page, a, b, &cb);
+        // 字符串追加结束符
 		fz_terminate_buffer(ctx, buffer);
 	}
 	fz_catch(ctx)
@@ -460,7 +527,9 @@ fz_copy_selection(fz_context *ctx, fz_stext_page *page, fz_point a, fz_point b, 
 		fz_drop_buffer(ctx, buffer);
 		fz_rethrow(ctx);
 	}
+    // 提取数据到s
 	fz_buffer_extract(ctx, buffer, &s); /* take over the data */
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_copy_selection,s = %s",s);
 	fz_drop_buffer(ctx, buffer);
 	return (char*)s;
 }

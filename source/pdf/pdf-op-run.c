@@ -133,7 +133,9 @@ struct pdf_run_processor
 	int clip_even_odd;
 
 	/* text object state */
+    // 保存文本绘制时的状态
 	pdf_text_object_state tos;
+    // 即0:LTR、1:RTL、2:更深的嵌套等
 	int bidi;
 
 	/* graphics state */
@@ -996,6 +998,7 @@ pdf_flush_text(fz_context *ctx, pdf_run_processor *pr)
 	flush_begin_layer(ctx, pr);
 
 	dofill = dostroke = doclip = doinvisible = 0;
+    // 文本渲染模式
 	switch (pr->tos.text_mode)
 	{
 	case 0: dofill = 1; break;
@@ -1014,6 +1017,7 @@ pdf_flush_text(fz_context *ctx, pdf_run_processor *pr)
 	fz_try(ctx)
 	{
 		fz_rect tb = fz_transform_rect(pr->tos.text_bbox, gstate->ctm);
+        // 边框
 		if (dostroke)
 			tb = fz_adjust_rect_for_stroke(ctx, tb, gstate->stroke_state, gstate->ctm);
 
@@ -1052,6 +1056,7 @@ pdf_flush_text(fz_context *ctx, pdf_run_processor *pr)
 			case PDF_MAT_NONE:
 				break;
 			case PDF_MAT_COLOR:
+                // 填充文本,即渲染文本
 				fz_fill_text(ctx, pr->dev, text, gstate->ctm,
 					gstate->fill.colorspace, gstate->fill.v, gstate->fill.alpha, gstate->fill.color_params);
 				break;
@@ -1110,6 +1115,7 @@ pdf_flush_text(fz_context *ctx, pdf_run_processor *pr)
 		if (dofill || dostroke)
 			pdf_end_group(ctx, pr, &softmask);
 
+        // 裁剪
 		if (doclip)
 		{
 			nest_layer_clip(ctx, pr);
@@ -1173,6 +1179,7 @@ pdf_show_char(fz_context *ctx, pdf_run_processor *pr, int cid, fz_text_language 
 	pdf_gstate *gstate = pr->gstate + pr->gtop;
 	pdf_font_desc *fontdesc = gstate->text.font;
 	fz_matrix trm;
+    // 默认字符间距
 	float adv;
 	int gid;
 	int ucsbuf[PDF_MRANGE_CAP];
@@ -1180,12 +1187,18 @@ pdf_show_char(fz_context *ctx, pdf_run_processor *pr, int cid, fz_text_language 
 	int i;
 	int render_direct;
 
+    // 转换矩阵，得到字符绘制位置，运算结果保存至trm
+    // 计算 默认字符间距 adv
+    // 计算 字符范围
+    // 返回字符对应的字形id,gid
 	gid = pdf_tos_make_trm(ctx, &pr->tos, &gstate->text, fontdesc, cid, &trm, &adv);
 
 	/* If we are uncachable, then render direct. */
+    // 是否直接渲染, 如果无法缓存，则直接渲染。
 	render_direct = !fz_glyph_cacheable(ctx, fontdesc->font, gid);
 
 	/* flush buffered text if rendermode has changed */
+    // 如果渲染模式发生变化，则刷新缓冲的文本,即 调用fill_text 渲染
 	if (!pr->tos.text || gstate->text.render != pr->tos.text_mode || render_direct)
 	{
 		gstate = pdf_flush_text(ctx, pr);
@@ -1197,26 +1210,38 @@ pdf_show_char(fz_context *ctx, pdf_run_processor *pr, int cid, fz_text_language 
 		/* Render the glyph stream direct here (only happens for
 		 * type3 glyphs that seem to inherit current graphics
 		 * attributes, or type 3 glyphs within type3 glyphs). */
+        // 在此直接渲染字形流（仅在以下情况发生：Type 3 字形似乎会继承当前的图形属性，或者 Type 3 字形嵌套在另一个 Type 3 字形内部）。
+
+        // 矩阵转换
 		fz_matrix composed = fz_concat(trm, gstate->ctm);
+        // 状态入栈
 		pdf_gsave(ctx, pr);
 		gstate = pr->gstate + pr->gtop;
 		pdf_drop_font(ctx, gstate->text.font);
 		gstate->text.font = NULL; /* don't inherit the current font... */
+        // 直接渲染type3字形
 		fz_render_t3_glyph_direct(ctx, pr->dev, fontdesc->font, gid, composed, gstate, pr->default_cs);
+        // 状态出栈
 		pdf_grestore(ctx, pr);
 		/* Render text invisibly so that it can still be extracted. */
 		pr->tos.text_mode = 3;
 	}
 
+    // 获取字符 unicode编码值
+    // to_unicode 表
+    // 有的文字,一个字节表示不了时,需要多个字节
+    // 获取字符完整书籍后保存至ucsbuf
 	ucslen = 0;
 	if (fontdesc->to_unicode)
 		ucslen = pdf_lookup_cmap_full(fontdesc->to_unicode, cid, ucsbuf);
 
 	/* convert ascii whitespace control characters to spaces */
+    // 将 ASCII 空白控制字符转换为普通空格
 	if (ucslen == 1 && (ucsbuf[0] >= 8 && ucsbuf[0] <= 13))
 		ucsbuf[0] = ' ';
 
 	/* ignore obviously bad values in ToUnicode, fall back to the cid_to_ucs table */
+    // 忽略 ToUnicode 中明显错误的值，回退使用 cid_to_ucs 表
 	if (ucslen == 1 && (ucsbuf[0] < 32 || (ucsbuf[0] >= 127 && ucsbuf[0] < 160)))
 		ucslen = 0;
 
@@ -1230,17 +1255,25 @@ pdf_show_char(fz_context *ctx, pdf_run_processor *pr, int cid, fz_text_language 
 		ucsbuf[0] = FZ_REPLACEMENT_CHARACTER;
 		ucslen = 1;
 	}
+    // 打印页面渲染了哪些字符
+    //__android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_show_char,c = %d",ucsbuf[0]);
 
 	/* guess bidi level from unicode value */
+    // The bidirectional level of text
+    // 根据 unicode 值猜测双向级别,即LTR、RTL
 	pr->bidi = guess_bidi_level(ucdn_get_bidi_class(ucsbuf[0]), pr->bidi);
 
 	/* add glyph to textobject */
+    // 将字形信息 添加到 textobject,即text
 	fz_show_glyph_aux(ctx, pr->tos.text, fontdesc->font, trm, adv, gid, ucsbuf[0], cid, fontdesc->wmode, pr->bidi, FZ_BIDI_NEUTRAL, lang);
 
 	/* add filler glyphs for one-to-many unicode mapping */
+    // 添加 填充glyph(即cid/gid为-1)到ucsbuf,以处理one-to-many Unicode映射
+    // ToUnicode CMap 中存在 一个 CID/gid 映射到多个 Unicode 字符的场景
 	for (i = 1; i < ucslen; i++)
 		fz_show_glyph_aux(ctx, pr->tos.text, fontdesc->font, trm, 0, -1, ucsbuf[i], -1, fontdesc->wmode, pr->bidi, FZ_BIDI_NEUTRAL, lang);
 
+    // 渲染字符后(并未渲染,只是保存了一些字符信息,"ET"指令时才调用fill_text渲染文本), 移动坐标
 	pdf_tos_move_after_char(ctx, &pr->tos);
 }
 
@@ -1307,10 +1340,13 @@ static void
 show_string(fz_context *ctx, pdf_run_processor *pr, unsigned char *buf, size_t len)
 {
 	pdf_gstate *gstate = pr->gstate + pr->gtop;
+    // 字体
 	pdf_font_desc *fontdesc = gstate->text.font;
+    // 字符串末尾
 	unsigned char *end = buf + len;
 	unsigned int cpt;
 	int cid;
+    // 文档语言
 	fz_text_language lang = find_lang_from_mc(ctx, pr);
 
 	pop_any_pending_mcid_changes(ctx, pr);
@@ -1318,11 +1354,18 @@ show_string(fz_context *ctx, pdf_run_processor *pr, unsigned char *buf, size_t l
 
 	while (buf < end)
 	{
+        // 解码一个字符
+
+        // 从CMap中解码
+        // 结果保存在cpt，返回消耗了几个字节
 		int w = pdf_decode_cmap(fontdesc->encoding, buf, end, &cpt);
+        // 移动指针
 		buf += w;
 
+        // 获取cid
 		cid = pdf_lookup_cmap(fontdesc->encoding, cpt);
 		if (cid >= 0)
+            // 显示字符
 			pdf_show_char(ctx, pr, cid, lang);
 		else
 			fz_warn(ctx, "cannot encode character");
@@ -1330,15 +1373,25 @@ show_string(fz_context *ctx, pdf_run_processor *pr, unsigned char *buf, size_t l
 		{
 			/* Bug 703151: pdf_show_char can realloc gstate. */
 			gstate = pr->gstate + pr->gtop;
+            // 显示空白字符
 			pdf_show_space(ctx, pr, gstate->text.word_space);
 		}
 	}
 }
 
+/**
+ * 显示一串字符串,只是收集字符信息
+ * "ET"指令时才调用fill_text渲染文本
+ * @param ctx
+ * @param pr
+ * @param buf 字符串
+ * @param len
+ */
 static void
 pdf_show_string(fz_context *ctx, pdf_run_processor *pr, unsigned char *buf, size_t len)
 {
 	pdf_gstate *gstate = pr->gstate + pr->gtop;
+    // 字体
 	pdf_font_desc *fontdesc = gstate->text.font;
 
 	if (!fontdesc)
@@ -2707,6 +2760,7 @@ static void pdf_run_TJ(fz_context *ctx, pdf_processor *proc, pdf_obj *obj)
 static void pdf_run_Tj(fz_context *ctx, pdf_processor *proc, char *string, size_t string_len)
 {
 	pdf_run_processor *pr = (pdf_run_processor *)proc;
+    // 显示一串字符串
 	pdf_show_string(ctx, pr, (unsigned char *)string, string_len);
 }
 
@@ -3128,6 +3182,7 @@ pdf_new_run_processor(fz_context *ctx, pdf_document *doc, fz_device *dev, fz_mat
 
 		/* text objects */
 		proc->super.op_BT = pdf_run_BT;
+        // "ET"指令时才调用fill_text渲染文本
 		proc->super.op_ET = pdf_run_ET;
 
 		/* text state */
@@ -3146,6 +3201,7 @@ pdf_new_run_processor(fz_context *ctx, pdf_document *doc, fz_device *dev, fz_mat
 		proc->super.op_Tstar = pdf_run_Tstar;
 
 		/* text showing */
+        // 显示文本,其实并没有真正渲染,只是收集字符信息
 		proc->super.op_TJ = pdf_run_TJ;
 		proc->super.op_Tj = pdf_run_Tj;
 		proc->super.op_squote = pdf_run_squote;
@@ -3206,7 +3262,7 @@ pdf_new_run_processor(fz_context *ctx, pdf_document *doc, fz_device *dev, fz_mat
 		proc->super.requirements |= PDF_PROCESSOR_REQUIRES_DECODED_IMAGES;
 
 	proc->doc = pdf_keep_document(ctx, doc);
-    // 为 fz_list_device
+    // 为 fz_list_device、fz_stext_device
 	proc->dev = dev;
 	proc->cookie = cookie;
 

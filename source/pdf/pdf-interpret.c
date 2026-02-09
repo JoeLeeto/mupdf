@@ -780,6 +780,7 @@ pdf_process_keyword(fz_context *ctx, pdf_processor *proc, pdf_csi *csi, fz_strea
 	case B('W','*'): if (proc->op_Wstar) proc->op_Wstar(ctx, proc); break;
 
 	/* text objects */
+    // 文本块
 	case B('B','T'): csi->in_text = 1; if (proc->op_BT) proc->op_BT(ctx, proc); break;
 	case B('E','T'): csi->in_text = 0; if (proc->op_ET) proc->op_ET(ctx, proc); break;
 
@@ -843,6 +844,7 @@ pdf_process_keyword(fz_context *ctx, pdf_processor *proc, pdf_csi *csi, fz_strea
 	case B('T','*'): if (proc->op_Tstar) proc->op_Tstar(ctx, proc); break;
 
 	/* text showing */
+    // 文本渲染
 	case B('T','J'): if (proc->op_TJ) proc->op_TJ(ctx, proc, csi->obj); break;
 	case B('T','j'):
 		if (proc->op_Tj)
@@ -1106,6 +1108,7 @@ pdf_process_stream(fz_context *ctx, pdf_processor *proc, pdf_csi *csi, fz_stream
 					break;
 
 				case PDF_TOK_KEYWORD:
+                    // 处理PDF指令
 					pdf_process_keyword(ctx, proc, csi, stm, buf->scratch);
 					pdf_clear_stack(ctx, csi);
 					break;
@@ -1397,13 +1400,17 @@ pdf_process_glyph(fz_context *ctx, pdf_processor *proc, pdf_document *doc, pdf_o
 	if (!contents)
 		return;
 
+    // 初始化临时缓存内存
 	pdf_lexbuf_init(ctx, &buf, PDF_LEXBUF_SMALL);
 	pdf_init_csi(ctx, &csi, doc, rdb, &buf, NULL);
 
 	fz_try(ctx)
 	{
+        // 资源 入栈
 		pdf_processor_push_resources(ctx, proc, rdb);
+        // 解析内容流
 		stm = fz_open_buffer(ctx, contents);
+        // 处理内容
 		pdf_process_stream(ctx, proc, &csi, stm);
 		pdf_process_end(ctx, proc, &csi);
 	}
@@ -1461,6 +1468,7 @@ pdf_tos_make_trm(fz_context *ctx, pdf_text_object_state *tos, pdf_text_state *te
 {
 	fz_matrix tsm;
 
+    // 当前字符，自己字符坐标系下的位置
 	tsm.a = text->size * text->scale;
 	tsm.b = 0;
 	tsm.c = 0;
@@ -1468,16 +1476,22 @@ pdf_tos_make_trm(fz_context *ctx, pdf_text_object_state *tos, pdf_text_state *te
 	tsm.e = 0;
 	tsm.f = text->rise;
 
+    // 水平渲染文本
 	if (fontdesc->wmode == 0)
 	{
+        // 通过字体 查找 字符宽度
 		pdf_hmtx h = pdf_lookup_hmtx(ctx, fontdesc, cid);
+        // 字符间距
 		float w0 = *adv = h.w * 0.001f;
+        // 计算字符位置
 		tos->char_tx = (w0 * text->size + text->char_space) * text->scale;
 		tos->char_ty = 0;
 	}
 	else
 	{
+        // 查找垂直字符宽度
 		pdf_vmtx v = pdf_lookup_vmtx(ctx, fontdesc, cid);
+        // 垂直字符间距
 		float w1 = *adv = v.w * 0.001f;
 		tsm.e -= v.x * fabsf(text->size) * 0.001f;
 		tsm.f -= v.y * text->size * 0.001f;
@@ -1485,13 +1499,17 @@ pdf_tos_make_trm(fz_context *ctx, pdf_text_object_state *tos, pdf_text_state *te
 		tos->char_ty = w1 * text->size + text->char_space;
 	}
 
+    // 累计上字符总的位置
 	*trm = fz_concat(tsm, tos->tm);
 
 	tos->cid = cid;
+    // 查找字符对应的字形id
 	tos->gid = pdf_font_cid_to_gid(ctx, fontdesc, cid);
 	tos->fontdesc = fontdesc;
 
 	/* Compensate for the glyph cache limited positioning precision */
+    // 补偿字形缓存有限的定位精度,即扩充字形范围
+    // 计算字符范围
 	tos->char_bbox = fz_expand_rect(fz_bound_glyph(ctx, fontdesc->font, tos->gid, *trm), 1);
 
 	return tos->gid;
@@ -1500,7 +1518,9 @@ pdf_tos_make_trm(fz_context *ctx, pdf_text_object_state *tos, pdf_text_state *te
 void
 pdf_tos_move_after_char(fz_context *ctx, pdf_text_object_state *tos)
 {
+    // 合并字符范围 到 文本块范围
 	tos->text_bbox = fz_union_rect(tos->text_bbox, tos->char_bbox);
+    // 转换矩阵计算
 	tos->tm = fz_pre_translate(tos->tm, tos->char_tx, tos->char_ty);
 }
 

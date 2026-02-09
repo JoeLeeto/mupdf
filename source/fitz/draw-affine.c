@@ -3897,7 +3897,20 @@ fz_gridfit_matrix(int as_tiled, fz_matrix m)
 }
 
 /* Draw an image with an affine transform on destination */
-
+/**
+ * 将 img 经过ctm变换后,绘制到 dst
+ * @param ctx
+ * @param dst
+ * @param scissor
+ * @param shape
+ * @param group_alpha
+ * @param img
+ * @param ctm 变换矩阵
+ * @param color
+ * @param alpha
+ * @param lerp_allowed
+ * @param eop
+ */
 static void
 fz_paint_image_imp(fz_context *ctx,
 	fz_pixmap *dst,

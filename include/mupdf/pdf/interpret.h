@@ -460,7 +460,9 @@ void pdf_process_raw_contents(fz_context *ctx, pdf_processor *proc, pdf_document
 /* Text handling helper functions */
 typedef struct
 {
+    // 字间距
 	float char_space;
+    // 词间距
 	float word_space;
 	float scale;
 	float leading;
@@ -474,13 +476,18 @@ typedef struct
 typedef struct
 {
 	fz_text *text;
+    // 文本块范围
 	fz_rect text_bbox;
 	fz_matrix tlm;
 	fz_matrix tm;
+    //
 	int text_mode;
 
+    // 字符
 	int cid;
+    // 字形
 	int gid;
+    // 临时存储 单个字符范围
 	fz_rect char_bbox;
 	pdf_font_desc *fontdesc;
 	float char_tx;

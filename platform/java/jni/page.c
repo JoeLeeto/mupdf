@@ -322,16 +322,17 @@ FUN(Page_toStructuredText)(JNIEnv *env, jobject self, jstring joptions)
 
 	if (joptions)
 	{
+        // 解析选项字符串
 		options = (*env)->GetStringUTFChars(env, joptions, NULL);
 		if (!options) return NULL;
 	}
 
 	fz_try(ctx)
 	{
-#include <android/log.h>
-                __android_log_print(ANDROID_LOG_ERROR, "xzc", "Page_toStructuredText,number = %d", page->number);
-        // 选项
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "Page_toStructuredText,number = %d", page->number);
+        // 选项解析
 		fz_parse_stext_options(ctx, &opts, options);
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "Page_toStructuredText,opts = %d", opts);
         // 解析、渲染, 结果保存在text中
 		text = fz_new_stext_page_from_page(ctx, page, &opts);
 	}

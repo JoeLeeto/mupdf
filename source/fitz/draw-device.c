@@ -1030,6 +1030,7 @@ static void
 fz_draw_fill_text(fz_context *ctx, fz_device *devp, const fz_text *text, fz_matrix in_ctm,
 	fz_colorspace *colorspace_in, const float *color, float alpha, fz_color_params color_params)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_draw_fill_text");
 	fz_draw_device *dev = (fz_draw_device*)devp;
 	fz_matrix ctm = fz_concat(in_ctm, dev->transform);
 	fz_draw_state *state = &dev->stack[dev->top];
@@ -1062,6 +1063,7 @@ fz_draw_fill_text(fz_context *ctx, fz_device *devp, const fz_text *text, fz_matr
 	shapebv = 255;
 	shapebva = 255 * alpha;
 
+    // 遍历span,每个span有多个字符
 	for (span = text->head; span; span = span->next)
 	{
 		fz_matrix tm, trm;
@@ -1070,36 +1072,46 @@ fz_draw_fill_text(fz_context *ctx, fz_device *devp, const fz_text *text, fz_matr
 
 		tm = span->trm;
 
+        // 遍历span内字符
 		for (i = 0; i < span->len; i++)
 		{
 			gid = span->items[i].gid;
 			if (gid < 0)
 				continue;
 
+            // 字符显示的坐标位置
 			tm.e = span->items[i].x;
 			tm.f = span->items[i].y;
 			trm = fz_concat(tm, ctm);
 
+            // 渲染字形
+            // 得到字形图片,没有缓存,则根据字体中字形id绘制
 			glyph = fz_render_glyph(ctx, span->font, gid, &trm, model, &state->scissor, state->dest->alpha, fz_rasterizer_text_aa_level(rast));
 			if (glyph)
 			{
-				fz_pixmap *pixmap = glyph->pixmap;
+				// 字形图片
+                fz_pixmap *pixmap = glyph->pixmap;
 				int x = floorf(trm.e);
 				int y = floorf(trm.f);
 				if (pixmap == NULL || pixmap->n == 1)
 				{
+                    // 绘制字形图片 到 state->dest
 					draw_glyph(colorbv, state->dest, glyph, x, y, &state->scissor, eop);
 					if (state->shape)
+                        // 绘制 到 state->shape
 						draw_glyph(&shapebv, state->shape, glyph, x, y, &state->scissor, 0);
 					if (state->group_alpha)
+                        // 绘制 到 state->group_alpha
 						draw_glyph(&shapebva, state->group_alpha, glyph, x, y, &state->scissor, 0);
 				}
 				else
 				{
 					fz_matrix mat;
 					mat.a = pixmap->w; mat.b = mat.c = 0; mat.d = pixmap->h;
+                    // 确定绘制位置
 					mat.e = x + pixmap->x; mat.f = y + pixmap->y;
 					mat = fz_gridfit_matrix(devp->flags & FZ_DEVFLAG_GRIDFIT_AS_TILED, mat);
+                    // 绘制字形图片 到 state->dest
 					fz_paint_image(ctx, state->dest, &state->scissor, state->shape, state->group_alpha, pixmap, mat, alpha * 255, !(devp->hints & FZ_DONT_INTERPOLATE_IMAGES), eop);
 				}
 				fz_drop_glyph(ctx, glyph);
@@ -3120,6 +3132,7 @@ new_draw_device(fz_context *ctx, fz_matrix transform, fz_pixmap *dest, const fz_
 	dev->super.clip_path = fz_draw_clip_path;
 	dev->super.clip_stroke_path = fz_draw_clip_stroke_path;
 
+    // 内容绘制
 	dev->super.fill_text = fz_draw_fill_text;
 	dev->super.stroke_text = fz_draw_stroke_text;
 	dev->super.clip_text = fz_draw_clip_text;

@@ -112,12 +112,29 @@ public class Page
 	/**
 	 * 执行PDF文档的绘制命令 转换成 结构化(标识了每个字符、行、文本块的坐标)的文件块,保存在 fz_stext_page中
 	 * 用于查找
-	 * @param options
+	 * @param options 选项字符串，stext-device.c -> fz_stext_options_usage 有介绍
+	 *                如：preserve-ligatures=yes,preserve-whitespace=yes
+	 *                preserve-whitespace:保存空白字符，不要将所有空白转换为空格字符
+	 *                inhibit-spaces：不要在文本中的空格之间添加空格
+	 * 				“inhibit-spaces：禁止空格：不要在文本中的空格之间添加空格”
+	 * 				“preserve-images:保留图像：在输出中保留图像”
+	 * 				“preserve-ligatures：保留连字：不要将连字扩展为组成字符”
+	 * 				“preserve-whitespace:保留空白：不要将所有空白转换为空格字符”
+	 * 				“preserve-spans：保留跨距：不要合并同一行上的跨距”
+	 * 				“dehyphenate：尝试连接连字符的单词”
+	 * 				“use-cid-for-unknown-unicode:对未知的unicode使用cid：如果正常映射失败，则从cid猜测unicode”
+	 * 				“clip：不包括完全剪辑的文本”
+	 * 				“structured=no：不收集结构数据”
+	 * 				“accurate-bboxes=no：根据轮廓计算字符bboxes,【【【会导致字符范围扩大，画下划线时偏离太多】】】”
+	 * 				“vectors=no：在输出中包含向量bbox”
+	 * 				“segment=no：不要尝试分割页面”
 	 * @return
 	 */
 	public native StructuredText toStructuredText(String options);
 	public StructuredText toStructuredText() {
-		return toStructuredText(null);
+		return toStructuredText(null); // 默认
+		//return toStructuredText("preserve-spans=yes");
+		//return toStructuredText("preserve-whitespace=yes,preserve-spans=yes,accurate-bboxes=yes");
 	}
 
 	/**

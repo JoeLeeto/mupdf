@@ -171,7 +171,9 @@ typedef struct
 	unsigned int ft_substitute : 1; /* use substitute metrics */
 	unsigned int ft_stretch : 1; /* stretch to match PDF metrics 拉伸以匹配 PDF 指标*/
 
+    // 粗体
 	unsigned int fake_bold : 1; /* synthesize bold */
+    // 斜体
 	unsigned int fake_italic : 1; /* synthesize italic */
 	unsigned int has_opentype : 1; /* has opentype shaping tables */
 	unsigned int invalid_bbox : 1;
@@ -791,6 +793,7 @@ struct fz_font
 	float *t3widths; /* has 256 entries if used */
 	unsigned short *t3flags; /* has 256 entries if used */
 	void *t3doc; /* a pdf_document for the callback */
+    // 字体渲染方法
 	void (*t3run)(fz_context *ctx, void *doc, void *resources, fz_buffer *contents, struct fz_device *dev, fz_matrix ctm, void *gstate, fz_default_colorspaces *default_cs);
 	void (*t3freeres)(fz_context *ctx, void *doc, void *resources);
 

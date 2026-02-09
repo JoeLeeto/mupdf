@@ -454,6 +454,7 @@ pdf_dev_font(fz_context *ctx, pdf_device *pdev, fz_font *font, fz_matrix trm)
 
 	gs->font_size = font_size;
 
+    // 字体设置
 	fz_append_printf(ctx, gs->buf, "/F%d %g Tf\n", gs->font, gs->font_size);
 }
 
@@ -514,6 +515,7 @@ pdf_dev_text_span(fz_context *ctx, pdf_device *pdev, fz_text_span *span)
 	if (span->len == 0)
 		return;
 
+    // 根据字体大小 缩放
 	inv_tfs = fz_scale(1 / gs->font_size, 1 / gs->font_size);
 
 	trm = span->trm;
@@ -530,7 +532,8 @@ pdf_dev_text_span(fz_context *ctx, pdf_device *pdev, fz_text_span *span)
 
 	fz_append_printf(ctx, gs->buf, "%M Tm\n[<", &tm);
 
-	for (i = 0; i < span->len; ++i)
+	// 遍历span内字符
+    for (i = 0; i < span->len; ++i)
 	{
 		fz_text_item *it = &span->items[i];
 		if (enc == ENC_IDENTITY && it->gid < 0)
@@ -548,6 +551,7 @@ pdf_dev_text_span(fz_context *ctx, pdf_device *pdev, fz_text_span *span)
 		trm.e = it->x;
 		trm.f = it->y;
 
+        // 组装字符偏移
 		if (dx != 0 || dy != 0)
 		{
 			if (span->wmode == 0 && dy == 0)
@@ -566,15 +570,18 @@ pdf_dev_text_span(fz_context *ctx, pdf_device *pdev, fz_text_span *span)
 			}
 		}
 
+        // 组装字符
 		if (fz_font_t3_procs(ctx, span->font))
 			fz_append_printf(ctx, gs->buf, "%02x", it->gid);
 		else if (enc == ENC_IDENTITY)
 			fz_append_printf(ctx, gs->buf, "%04x", it->gid);
 		else if (enc == ENC_UNICODE)
+            // 4位,十六进制 的Unicode字符编码
 			fz_append_printf(ctx, gs->buf, "%04x", it->ucs);
 
 		if (it->gid != -1)
 		{
+            // 字间距
 			adv = fz_advance_glyph(ctx, span->font, it->gid, span->wmode);
 			if (span->wmode == 0)
 				trm = fz_pre_translate(trm, adv, 0);
@@ -604,6 +611,7 @@ pdf_dev_begin_text(fz_context *ctx, pdf_device *pdev, int trm)
 	if (!pdev->in_text)
 	{
 		gstate *gs = CURRENT_GSTATE(pdev);
+        // 文本开始
 		fz_append_string(ctx, gs->buf, "BT\n");
 		pdev->in_text = 1;
 	}
@@ -617,6 +625,7 @@ pdf_dev_end_text(fz_context *ctx, pdf_device *pdev)
 	if (!pdev->in_text)
 		return;
 	pdev->in_text = 0;
+    // 文本结束
 	fz_append_string(ctx, gs->buf, "ET\n");
 }
 
@@ -792,6 +801,7 @@ static void
 pdf_dev_fill_text(fz_context *ctx, fz_device *dev, const fz_text *text, fz_matrix ctm,
 		fz_colorspace *colorspace, const float *color, float alpha, fz_color_params color_params)
 {
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_dev_fill_text");
 	pdf_device *pdev = (pdf_device*)dev;
 	fz_text_span *span;
 
@@ -799,10 +809,15 @@ pdf_dev_fill_text(fz_context *ctx, fz_device *dev, const fz_text *text, fz_matri
 	pdf_dev_alpha(ctx, pdev, alpha, 0);
 	pdf_dev_color(ctx, pdev, colorspace, color, 0, color_params);
 
+    // 遍历收集的字符信息
+    // 遍历span,每个span有多个字符
 	for (span = text->head; span; span = span->next)
 	{
+        // 文本开始, BT
 		pdf_dev_begin_text(ctx, pdev, 0);
+        // 设置字体
 		pdf_dev_font(ctx, pdev, span->font, span->trm);
+        // 拼接内容
 		pdf_dev_text_span(ctx, pdev, span);
 	}
 }
@@ -1210,6 +1225,7 @@ fz_device *pdf_new_pdf_device(fz_context *ctx, pdf_document *doc, fz_matrix topc
 	dev->super.clip_path = pdf_dev_clip_path;
 	dev->super.clip_stroke_path = pdf_dev_clip_stroke_path;
 
+    // 拼接pdf内容 (生成pdf文件)
 	dev->super.fill_text = pdf_dev_fill_text;
 	dev->super.stroke_text = pdf_dev_stroke_text;
 	dev->super.clip_text = pdf_dev_clip_text;

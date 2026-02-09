@@ -69,7 +69,9 @@ FUN(StructuredText_highlight)(JNIEnv *env, jobject self, jobject jpt1, jobject j
 	fz_stext_page *text = from_StructuredText(env, self);
 	fz_point pt1 = from_Point(env, jpt1);
 	fz_point pt2 = from_Point(env, jpt2);
+    // 两点间，选中的文本 可有多个四边形
 	fz_quad hits[1000];
+    // 四边形个数
 	int n = 0;
 
 	if (!ctx || !text) return NULL;
@@ -122,10 +124,9 @@ FUN(StructuredText_copy)(JNIEnv *env, jobject self, jobject jpt1, jobject jpt2)
 
 	fz_try(ctx)
 	{
-#include <android/log.h>
-                __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_copy_selection start");
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_copy_selection start");
 		s = fz_copy_selection(ctx, text, pt1, pt2, 0);
-                __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_copy_selection end %s",s);
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_copy_selection end %s",s);
 		jstring = (*env)->NewStringUTF(env, s);
 	}
 	fz_always(ctx)

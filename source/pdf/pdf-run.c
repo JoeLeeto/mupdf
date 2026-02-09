@@ -294,7 +294,7 @@ pdf_run_page_contents_with_usage_imp(fz_context *ctx, pdf_document *doc, pdf_pag
 			fz_clip_path(ctx, dev, path, 1, ctm, fz_infinite_rect);
 		}
 
-        // 设置pdf处理器结构,并注册PDF指令处理函数
+        // 设置pdf处理器结构,并注册PDF指令处理函数,保存dev
 		proc = pdf_new_run_processor(ctx, page->doc, dev, ctm, struct_parent_num, usage, NULL, default_cs, cookie);
         // 处理页面内容
 		pdf_process_contents(ctx, proc, doc, resources, contents, cookie, NULL);
@@ -562,6 +562,7 @@ pdf_run_glyph(fz_context *ctx, pdf_document *doc, pdf_obj *resources, fz_buffer 
 {
 	pdf_processor *proc;
 
+    // 重新创建一个处理器,并注册pdf指令处理函数
 	proc = pdf_new_run_processor(ctx, doc, dev, ctm, -1, "View", gstate, default_cs, NULL);
 	fz_try(ctx)
 	{

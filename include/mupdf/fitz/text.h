@@ -43,10 +43,19 @@
 
 typedef struct
 {
+    // 字符位置坐标
 	float x, y;
+    // 推进宽度（advance width）由输入格式提供,即 字符间距
 	float adv; /* advance width given by input format */
+    // 字形id
+    // -1:表示,一个 GID(字形) 映射到多个 UCS (Unicode)
+    // 正常情况：一个 GID 对应 一个 Unicode 码点 → 返回该码点（正值，如 0x4E2D 表示“中”）
+    // 特殊情况：一个 GID 对应 多个 Unicode 字符（one-to-many，例如某些连字、合体字、阿拉伯文/印度文复合字符等）
 	int gid; /* -1 for one gid to many ucs mappings */
+    // unicode编码值
 	int ucs; /* -1 for one ucs to many gid mappings */
+    // CJK 字体使用 CID，其他字体使用原始字符码；非 PDF 格式则使用 Unicode
+    // CJK 字体以 CID 表示字符码;CID 是字体内部的索引号，不是直接的 Unicode。
 	int cid; /* CID for CJK fonts, raw character code for other fonts; or unicode for non-PDF formats. */
 } fz_text_item;
 
@@ -67,13 +76,17 @@ typedef enum
 
 typedef struct fz_text_span
 {
+    // 字符对应的字体
 	fz_font *font;
 	fz_matrix trm;
+    // 文字排列方向
 	unsigned wmode : 1;		/* 0 horizontal, 1 vertical */
+    // 文本的双向层面
 	unsigned bidi_level : 7;	/* The bidirectional level of text */
 	unsigned markup_dir : 2;	/* The direction of text as marked in the original document */
 	unsigned language : 15;		/* The language as marked in the original document */
 	int len, cap;
+    // 字符信息列表
 	fz_text_item *items;
 	struct fz_text_span *next;
 } fz_text_span;

@@ -1058,7 +1058,7 @@ fz_run_document_structure(fz_context *ctx, fz_document *doc, fz_device *dev, fz_
 void
 fz_run_page_contents(fz_context *ctx, fz_page *page, fz_device *dev, fz_matrix transform, fz_cookie *cookie)
 {
-    // 指向函数 pdf_run_page_contents_imp
+    // pdf 指向函数 pdf_run_page_contents_imp
 	if (page && page->run_page_contents)
 	{
 		fz_try(ctx)

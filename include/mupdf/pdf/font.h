@@ -46,6 +46,7 @@ typedef struct
 {
 	unsigned short lo;
 	unsigned short hi;
+    // 字符宽度 - 水平
 	int w;	/* type3 fonts can be big! */
 } pdf_hmtx;
 
@@ -55,6 +56,7 @@ typedef struct
 	unsigned short hi;
 	short x;
 	short y;
+    // 字符宽度  - 垂直
 	short w;
 } pdf_vmtx;
 
@@ -87,6 +89,7 @@ typedef struct
 	unsigned short *cid_to_ucs;
 
 	/* Metrics (given in the PDF file) */
+    // 水平 0 /垂直 1 渲染文本
 	int wmode;
 
 	int hmtx_len, hmtx_cap;

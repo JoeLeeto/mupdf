@@ -312,6 +312,7 @@ fz_render_glyph(fz_context *ctx, fz_font *font, int gid, fz_matrix *ctm, fz_colo
 		do_cache = 0;
 	}
 
+    // 获取缓存
 	cache = ctx->glyph_cache;
 
 	key.font = font;
@@ -327,8 +328,10 @@ fz_render_glyph(fz_context *ctx, fz_font *font, int gid, fz_matrix *ctm, fz_colo
 	entry = cache->entry[hash];
 	while (entry)
 	{
+        // 找到字形缓存了
 		if (memcmp(&entry->key, &key, sizeof(key)) == 0)
 		{
+            // LRU移动到前面
 			move_to_front(cache, entry);
 			val = fz_keep_glyph(ctx, entry->val);
 			fz_unlock(ctx, FZ_LOCK_GLYPHCACHE);
@@ -345,6 +348,7 @@ fz_render_glyph(fz_context *ctx, fz_font *font, int gid, fz_matrix *ctm, fz_colo
 	{
 		if (is_ft_font)
 		{
+            // 调用freetype库,渲染一个字形，封装 字形位图成fz_glyph
 			val = fz_render_ft_glyph(ctx, font, gid, subpix_ctm, aa);
 		}
 		else if (fz_font_t3_procs(ctx, font))
@@ -368,6 +372,7 @@ fz_render_glyph(fz_context *ctx, fz_font *font, int gid, fz_matrix *ctm, fz_colo
 		{
 			fz_warn(ctx, "assert: uninitialized font structure");
 		}
+        // 缓存字形绘制结果
 		if (val && do_cache)
 		{
 			if (val->w < MAX_GLYPH_SIZE && val->h < MAX_GLYPH_SIZE)
@@ -380,6 +385,7 @@ fz_render_glyph(fz_context *ctx, fz_font *font, int gid, fz_matrix *ctm, fz_colo
 					/* We had to unlock. Someone else might
 					 * have rendered in the meantime */
 					entry = cache->entry[hash];
+                    // 已经缓存过了,LRU移动至第一位
 					while (entry)
 					{
 						if (memcmp(&entry->key, &key, sizeof(key)) == 0)
@@ -393,6 +399,7 @@ fz_render_glyph(fz_context *ctx, fz_font *font, int gid, fz_matrix *ctm, fz_colo
 					}
 				}
 
+                // 新加入缓存
 				entry = fz_malloc_struct(ctx, fz_glyph_cache_entry);
 				entry->key = key;
 				entry->hash = hash;

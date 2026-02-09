@@ -131,6 +131,7 @@ typedef struct
 	{
 		int valid;
 		int clipped;
+        // 字符位置
 		fz_matrix trm;
 		int wmode;
 		int bidi_level;
@@ -139,6 +140,21 @@ typedef struct
 	} last;
 } fz_stext_device;
 
+/*
+“inhibit-spaces：禁止空格：不要在文本中的空格之间添加空格”
+“preserve-images:保留图像：在输出中保留图像”
+“preserve-ligatures：保留连字：不要将连字扩展为组成字符”
+“preserve-whitespace:保留空白：不要将所有空白转换为空格字符”
+“preserve-spans：保留跨距：不要合并同一行上的跨距”
+“dehyphenate：尝试连接连字符的单词”
+“use-cid-for-unknown-unicode:对未知的unicode使用cid：如果正常映射失败，则从cid猜测unicode”
+“clip：不包括完全剪辑的文本”
+“structured=no：不收集结构数据”
+“accurate-bboxes=no：根据轮廓计算字符bboxes”
+“vectors=no：在输出中包含向量bbox”
+“segment=no：不要尝试分割页面”
+ */
+// toStructuredText 选项
 const char *fz_stext_options_usage =
 	"Text output options:\n"
 	"\tinhibit-spaces: don't add spaces between gaps in the text\n"
@@ -340,6 +356,7 @@ add_char_to_line(fz_context *ctx, fz_stext_page *page, fz_stext_line *line, fz_m
 	fz_stext_char *ch = fz_pool_alloc(ctx, page->pool, sizeof *line->first_char);
 	fz_point a, d;
 
+    // 加入列表
 	if (!line->first_char)
 		line->first_char = line->last_char = ch;
 	else
@@ -347,7 +364,7 @@ add_char_to_line(fz_context *ctx, fz_stext_page *page, fz_stext_line *line, fz_m
 		line->last_char->next = ch;
 		line->last_char = ch;
 	}
-
+    //__android_log_print(ANDROID_LOG_ERROR, "xzc", "add_char_to_line,line = %p,c = %d",line,c);
 	ch->c = c;
 	ch->argb = color;
 	ch->bidi = bidi;
@@ -356,6 +373,7 @@ add_char_to_line(fz_context *ctx, fz_stext_page *page, fz_stext_line *line, fz_m
 	ch->font = fz_keep_font(ctx, font);
 	ch->flags = flags | (synthetic ? FZ_STEXT_SYNTHETIC : 0);
 
+    // 计算上标、下标
 	if (line->wmode == 0)
 	{
 		a.x = 0;
@@ -367,12 +385,30 @@ add_char_to_line(fz_context *ctx, fz_stext_page *page, fz_stext_line *line, fz_m
 		}
 		else if (glyph == NON_ACCURATE_GLYPH)
 		{
-			/* Non accurate mode. */
+            // 非精确模式
+            // 基于字体 metrics（ascent/descent/advance）近似
+            /*
+            ascender
+                上伸部
+                字母/字形超出基线（baseline）以上的部分
+                从基线到字形最高点的距离（正值），通常包括大写字母顶部、小写字母如 b/d/f/h/k/l/t 的上部
+
+            descender
+                下伸部
+                字母/字形低于基线以下的部分
+                从基线到字形最低点的距离（通常为负值），如小写 g/j/p/q/y 的下部、某些标点
+
+            计算字形边界框（bbox / bounding box）
+                字形的垂直范围 ≈ baseline + ascender 到 baseline + descender
+                行高（line height / leading）通常基于：ascender - descender（或加上一些间隙）
+            */
+            /* Non accurate mode. */
 			a.y = fz_font_ascender(ctx, font);
 			d.y = fz_font_descender(ctx, font);
 		}
 		else
 		{
+            // 精确模式
 			/* Any glyph in accurate mode */
 			fz_rect bounds = fz_bound_glyph(ctx, font, glyph, fz_identity);
 			a.y = bounds.y1;
@@ -381,14 +417,20 @@ add_char_to_line(fz_context *ctx, fz_stext_page *page, fz_stext_line *line, fz_m
 	}
 	else
 	{
+        // 竖排 上划线,一个字符的高度,x未计算上标、下标偏移量
 		a.x = 1;
 		d.x = 0;
 		a.y = 0;
 		d.y = 0;
+        // 优化点：a.y、d.y没有赋值,导致渲染的内容,在下划线时,存在偏差
+		//a.y = fz_font_ascender(ctx, font);
+		//d.y = fz_font_ascender(ctx, font);
 	}
+    // 通过转换矩阵 转换
 	a = fz_transform_vector(a, trm);
 	d = fz_transform_vector(d, trm);
 
+    // 字符范围
 	ch->quad.ll = fz_make_point(p->x + d.x, p->y + d.y);
 	ch->quad.ul = fz_make_point(p->x + a.x, p->y + a.y);
 	ch->quad.lr = fz_make_point(q->x + d.x, q->y + d.y);
@@ -495,6 +537,7 @@ fz_add_stext_char_imp(fz_context *ctx, fz_stext_device *dev, fz_font *font, int 
 	bidi = bidi & 1;
 
 	/* dir = direction vector for motion. ndir = normalised(dir) */
+    // 文字排版方向
 	if (wmode == 0)
 	{
 		dir.x = 1;
@@ -525,8 +568,23 @@ fz_add_stext_char_imp(fz_context *ctx, fz_stext_device *dev, fz_font *font, int 
 	 *   + p is top left (where it advanced from)
 	 *   + q is bottom left
 	 */
+    /**
+    我们需要确定字形（glyph）的「起始」（start，用 p 表示）和「结束」（stop，用 q 表示）位置。
+    每个字形会保存自己的「起始」位置，而该跨度（span）中的下一个字形（如果没有下一个字形，则使用 span->max）会保存它的「结束」位置。
+    无论水平还是垂直排版，trm->{e,f} 都给出字形的原点（origin，通常是字形的左下角）。
+
+    在水平排版模式（horizontal mode）下：
+     p 是左下角（bottom left）
+     q 是右下角（bottom right）
+
+    在垂直排版模式（vertical mode）下：
+     p 是左上角（top left，也就是字形从此处被推进/进来的位置）
+     q 是左下角（bottom left）
+     */
 	if (wmode == 0)
 	{
+        //__android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_add_stext_char_imp,trm.e = %f,adv = %f",trm.e , adv);
+        // adv = 1.000000
 		p.x = trm.e;
 		p.y = trm.f;
 		q.x = trm.e + adv * dir.x;
@@ -534,10 +592,22 @@ fz_add_stext_char_imp(fz_context *ctx, fz_stext_device *dev, fz_font *font, int 
 	}
 	else
 	{
-		p.x = trm.e - adv * dir.x;
-		p.y = trm.f - adv * dir.y;
+        //__android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_add_stext_char_imp,trm.e = %f,adv = %f",trm.e , adv);
+        // trm.e = 213.399994(pdf坐标单位),adv = -1.000000,dir.y = -1
+        // 优化点：-换成+,解决下划线偏差
+		p.x = trm.e + adv * dir.x;
+        // 字间距, +4 调整偏差(中文字符好了,存在标点符号又偏下了)
+		p.y = trm.f + adv * dir.y + 4;
 		q.x = trm.e;
-		q.y = trm.f;
+		q.y = trm.f + 4;
+
+        /*
+         按照上面说明,这样子才是正确的,但上面那样也行
+         p.x = trm.e;
+		p.y = trm.f;
+		q.x = trm.e + adv * dir.x;
+		q.y = trm.f + adv * dir.y;
+         * */
 	}
 
 	/* Find current position to enter new text. */
@@ -694,6 +764,14 @@ fz_add_stext_char_imp(fz_context *ctx, fz_stext_device *dev, fz_font *font, int 
 	}
 
 	/* Start a new block (but only at the beginning of a text object) */
+    /**
+     * 开始一个新块(/段落)
+       新 block 的创建通常发生在：
+        页面开始
+        遇到新的文本对象（BT 操作符）
+        位置发生显著跳跃（例如 Tm 矩阵大幅变化，导致不在同一行/段落）
+        字体/颜色/大小/渲染模式等属性发生重大变化
+     */
 	if (new_para || !cur_block)
 	{
 		cur_block = add_text_block_to_page(ctx, page);
@@ -707,6 +785,7 @@ fz_add_stext_char_imp(fz_context *ctx, fz_stext_device *dev, fz_font *font, int 
 	}
 
 	/* Start a new line */
+    // 新启一行
 	if (new_line || !cur_line || force_new_line)
 	{
 		cur_line = add_line_to_block(ctx, page, cur_block, &ndir, wmode, bidi);
@@ -717,6 +796,7 @@ fz_add_stext_char_imp(fz_context *ctx, fz_stext_device *dev, fz_font *font, int 
 	if (add_space && !(dev->flags & FZ_STEXT_INHIBIT_SPACES))
 		add_char_to_line(ctx, page, cur_line, trm, font, size, ' ', (dev->flags & FZ_STEXT_ACCURATE_BBOXES) ? NON_ACCURATE_GLYPH_ADDED_SPACE : NON_ACCURATE_GLYPH, &dev->pen, &p, bidi, dev->color, 1, flags);
 
+    // 添加 字符 到 行 字符列表中
 	add_char_to_line(ctx, page, cur_line, trm, font, size, c, (dev->flags & FZ_STEXT_ACCURATE_BBOXES) ? glyph : NON_ACCURATE_GLYPH, &p, &q, bidi, dev->color, 0, flags);
 
 	dev->lastchar = c;
@@ -742,9 +822,11 @@ fz_add_stext_char(fz_context *ctx,
 	int flags)
 {
 	/* ignore when one unicode character maps to multiple glyphs */
+    // unicode编码值
 	if (c == -1)
 		return;
 
+    // 不保留原始连字,则拆开字符
 	if (!(dev->flags & FZ_STEXT_PRESERVE_LIGATURES))
 	{
 		switch (c)
@@ -779,6 +861,7 @@ fz_add_stext_char(fz_context *ctx,
 		}
 	}
 
+    // 不保留空白字符,则替换为空格
 	if (!(dev->flags & FZ_STEXT_PRESERVE_WHITESPACE))
 	{
 		switch (c)
@@ -818,13 +901,20 @@ do_extract(fz_context *ctx, fz_stext_device *dev, fz_text_span *span, fz_matrix 
 	int unicode;
 	int i;
 
+    // 遍历span中的字符列表
 	for (i = start; i < end; i++)
 	{
 		/* Calculate new pen location and delta */
+        // 计算新的笔位置（pen location）和增量（delta）
+        // 尤其是处理 Tj、TJ、Td、TD、Tm 等文本操作符后,核心目的是在绘制每个字形（glyph）前后更新“笔”（current point / pen position）的坐标
+        // x,y字符位置坐标 (处理Tj指令时,已计算好,(渲染、结构化用的是一套数据,下划线位置对不上,主要看这里的逻辑))
 		tm.e = span->items[i].x;
 		tm.f = span->items[i].y;
+        // 转换矩阵
 		dev->last.trm = fz_concat(tm, ctm);
 		dev->last.bidi_level = span->bidi_level;
+        //__android_log_print(ANDROID_LOG_ERROR, "xzc", "do_extract,span->wmode = %d", span->wmode);
+        // 文字排列方向,0:水平排列,1:垂直排序
 		dev->last.wmode = span->wmode;
 		if (font != dev->last.font)
 		{
@@ -847,11 +937,13 @@ do_extract(fz_context *ctx, fz_stext_device *dev, fz_text_span *span, fz_matrix 
 		dev->last.clipped = 0;
 
 		/* Calculate bounding box and new pen position based on font metrics */
+        // 根据 字体度量 计算边界框（bounding box）和新的笔位置
 		if (span->items[i].gid >= 0)
 			adv = span->items[i].adv;
 		else
 			adv = 0;
 
+        // unicode编码值
 		unicode = span->items[i].ucs;
 		if (unicode == FZ_REPLACEMENT_CHARACTER && (dev->flags & FZ_STEXT_USE_CID_FOR_UNKNOWN_UNICODE))
 			unicode = span->items[i].cid;
@@ -1060,7 +1152,9 @@ fz_stext_extract(fz_context *ctx, fz_stext_device *dev, fz_text_span *span, fz_m
 	if (span->len == 0)
 		return;
 
+    //__android_log_print(ANDROID_LOG_ERROR, "xzc", "fz_stext_extract,flags = %d", tdev->opts.flags);
 	/* Are we in an actualtext? */
+    // 在结构化文本提取时,忽略 ActualText 内容
 	if (!(tdev->opts.flags & FZ_STEXT_IGNORE_ACTUALTEXT))
 		mt = find_actualtext(dev);
 
@@ -1091,6 +1185,7 @@ fz_stext_fill_text(fz_context *ctx, fz_device *dev, const fz_text *text, fz_matr
 		return;
 	tdev->color = hexrgba_from_color(ctx, colorspace, color, alpha);
 	tdev->new_obj = 1;
+    // 遍历span,每个span有多个字符
 	for (span = text->head; span; span = span->next)
 		fz_stext_extract(ctx, tdev, span, ctm, FZ_STEXT_FILLED);
 	fz_drop_text(ctx, tdev->lasttext);
@@ -2045,6 +2140,7 @@ fz_new_stext_device(fz_context *ctx, fz_stext_page *page, const fz_stext_options
 	dev->super.close_device = fz_stext_close_device;
 	dev->super.drop_device = fz_stext_drop_device;
 
+    // 结构化处理,获取字符矩形范围等信息
 	dev->super.fill_text = fz_stext_fill_text;
 	dev->super.stroke_text = fz_stext_stroke_text;
 	dev->super.clip_text = fz_stext_clip_text;

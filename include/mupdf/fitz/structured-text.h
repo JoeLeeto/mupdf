@@ -150,17 +150,102 @@ typedef struct fz_stext_grid_positions fz_stext_grid_positions;
 */
 enum
 {
+    /**
+     保留原始连字,不自动拆分为单个字符
+     默认不保留,一个连字 被拆分为多个字符
+     常见连字示例（会受影响的）
+        fi → ﬁ (U+FB01)
+        fl → ﬂ (U+FB02)
+        ff → ﬀ (U+FB00)
+        ffi → ﬃ (U+FB03)
+        ffl → ﬄ (U+FB04)
+        æ → æ (U+00E6，在某些字体中作为 ligature 处理)
+     */
 	FZ_STEXT_PRESERVE_LIGATURES = 1,
 	FZ_STEXT_PRESERVE_WHITESPACE = 2,
 	FZ_STEXT_PRESERVE_IMAGES = 4,
 	FZ_STEXT_INHIBIT_SPACES = 8,
+    /**
+     PDF 中的文本经常因为自动断行(line breaking)
+     例如：PDF 显示：
+        This is a very long sen-
+        tence that wraps to the
+        next line.
+
+    设置 FZ_STEXT_DEHYPHENATE 后：MuPDF 会智能检测并移除行尾的连字符（- 或软连字符）
+    同时将断开的单词自动拼接回完整形式
+    结果：提取的文本变成连续、可读的自然段落：
+        This is a very long sentence that wraps to the next line.
+     */
 	FZ_STEXT_DEHYPHENATE = 16,
+    /*
+     默认行为（选项未设置时）：MuPDF 会智能合并同一行上视觉上连续的文本片段（spans），即使它们来自不同的 PDF 操作符（Tm、Tj、TJ 等）。
+        只要字体、字号、颜色、渲染模式等属性相同，且位置连续（无明显间隙），就会合并成一个更大的 span。
+        好处：生成的文本块更干净、逻辑更连贯，适合后续排版、搜索、高亮等。
+
+    设置 FZ_STEXT_PRESERVE_SPANS 后：强制保留原始的每个文本 span（fz_stext_span 结构）。
+        不管同行、同字体、同颜色，只要是 PDF 中不同的文本对象（不同的 Tj/TJ/Tm 操作等），就不合并。
+        结果：提取出的结构化文本会更接近 PDF 的原始内容流结构，每一个小文本片段（哪怕只差 0.001 的位置）都作为一个独立的 span。
+     * */
 	FZ_STEXT_PRESERVE_SPANS = 32,
+    // 剪裁超出页面边界的文本
 	FZ_STEXT_CLIP = 64,
 	FZ_STEXT_USE_CID_FOR_UNKNOWN_UNICODE = 128,
+    /**
+     默认只提取视觉文本内容（字符、span、line、block），包括位置、字体、bbox 等，但不收集 PDF 的 Tagged Structure（标记内容结构）。
+     Tagged PDF（符合 PDF/UA 或 ISO 14289 标准的无障碍 PDF）包含一个结构树（Structure Tree / logical structure），
+     通过 Marked Content（如 /Artifact、/Span、/P、/H1、/Table、/Figure 等）来描述文档的语义层次：
+        标题（H1–H6）
+        段落（P）
+        列表（L）
+        表格（Table）
+        图片/图形（Figure）
+        引用（Quote）
+        脚注/旁注（Note）
+        文章/章节（Sect、Div）
+        无障碍标签（Lang、RoleMap 等）
+
+    FZ_STEXT_COLLECT_STRUCTURE 的作用：设置此标志后：MuPDF 在提取文本时会同时遍历并记录 Marked Content 的结构信息。
+    fz_stext_page 的输出结构中会包含额外的 fz_stext_struct 或 fz_stext_block 的 type/subtype 字段，标记语义角色（如 "P"、"H1"、"Table" 等）。
+    可以得到更接近文档逻辑的层次结构，而不仅仅是视觉布局。
+    特别适用于：
+        无障碍输出（accessibility tree）
+        屏幕阅读器兼容
+        导出到 HTML + ARIA（带 role/aria-label）
+        语义搜索 / 内容分析
+        保留 PDF 原有的逻辑结构（例如章节标题、表格结构）
+     */
 	FZ_STEXT_COLLECT_STRUCTURE = 256,
+    /*
+     默认行为（未设置此标志）
+     使用精确的边界框计算,
+     每个文本元素（fz_stext_char、fz_stext_span、fz_stext_line、fz_stext_block）都会计算一个边界框（bbox / rect），
+     用于：
+        1.文本高亮
+        2.搜索结果定位
+        3.区域选择（selection）
+        4.导出到 HTML/SVG 等格式时的布局
+        5.与图像/图形对齐
+     */
 	FZ_STEXT_ACCURATE_BBOXES = 512,
+    /**
+     收集矢量图形（路径、填充、描边等）,矢量路径（fz_path）和相关绘制操作（fill、stroke、clip 等）。
+     默认只关注文本相关内容（字符、span、line、block）
+     */
 	FZ_STEXT_COLLECT_VECTORS = 1024,
+    /*
+    ActualText 是 PDF Tagged Content 中的一种 Marked Content（标记内容，BDC/EMC），它提供“语义正确的替代文本”，用于：
+    1.屏幕阅读器
+    2.复制粘贴
+    搜索
+    无障碍访问
+
+    正常情况下（默认行为），MuPDF 在提取文本时会优先使用 ActualText 中的内容（而不是视觉字形对应的 ToUnicode/CID 映射），
+     因为 ActualText 通常更准确、更适合语义。
+     但当设置了 FZ_STEXT_IGNORE_ACTUALTEXT 这个标志位时：引擎会完全忽略页面上任何 ActualText 内容
+    退回到“视觉渲染路径”：直接使用字形 → ToUnicode / cid_to_ucs / 字体内置映射 来构建提取的文本
+    结果：提取出来的文本会更接近“页面上真正显示的内容”（包括连字、合体字、自定义编码等），但可能丢失语义正确性（例如某些 PDF 故意用错的 ToUnicode）
+     * */
 	FZ_STEXT_IGNORE_ACTUALTEXT = 2048,
 	FZ_STEXT_SEGMENT = 4096,
 
@@ -311,8 +396,10 @@ struct fz_stext_block
     // 文本范围
 	fz_rect bbox;
 	union {
-        //
+        // 内容
+        // 文本
 		struct { fz_stext_line *first_line, *last_line; } t;
+        // 图片
 		struct { fz_matrix transform; fz_image *image; } i;
 		struct { fz_stext_struct *down; int index; } s;
 		struct { uint8_t stroked; uint32_t argb; } v;
@@ -347,7 +434,7 @@ struct fz_stext_char
 {
     // 字符
 	int c; /* unicode character value */
-    // 左对齐、还是右对齐
+    // 0:从左往右,1 从右往左
 	uint16_t bidi; /* even for LTR, odd for RTL - probably only needs 8 bits? */
 	uint16_t flags;
     // 字符颜色

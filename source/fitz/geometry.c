@@ -627,7 +627,9 @@ fz_expand_irect(fz_irect a, int expand)
 fz_rect
 fz_expand_rect(fz_rect a, float expand)
 {
+    // 无限矩阵
 	if (fz_is_infinite_rect(a)) return a;
+    // 无效矩阵
 	if (!fz_is_valid_rect(a)) return a;
 	a.x0 -= expand;
 	a.y0 -= expand;

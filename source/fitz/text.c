@@ -78,22 +78,29 @@ fz_new_text_span(fz_context *ctx, fz_font *font, int wmode, int bidi_level, fz_b
 static fz_text_span *
 fz_add_text_span(fz_context *ctx, fz_text *text, fz_font *font, int wmode, int bidi_level, fz_bidi_direction markup_dir, fz_text_language language, fz_matrix trm)
 {
+    // 第一个元素
 	if (!text->tail)
 	{
 		text->head = text->tail = fz_new_text_span(ctx, font, wmode, bidi_level, markup_dir, language, trm);
 	}
+    // 字体不同了
 	else if (text->tail->font != font ||
+        // 文本排列方向不同了
 		text->tail->wmode != wmode ||
-		text->tail->bidi_level != bidi_level ||
+		// 左对齐、右对齐不同了
+        text->tail->bidi_level != bidi_level ||
 		text->tail->markup_dir != markup_dir ||
-		text->tail->language != language ||
+		// 语言不同了
+        text->tail->language != language ||
 		text->tail->trm.a != trm.a ||
 		text->tail->trm.b != trm.b ||
 		text->tail->trm.c != trm.c ||
 		text->tail->trm.d != trm.d)
 	{
+        // 样式不同了,新开一个span
 		text->tail = text->tail->next = fz_new_text_span(ctx, font, wmode, bidi_level, markup_dir, language, trm);
 	}
+    // 样式一样,则合并到一个span中
 	return text->tail;
 }
 
@@ -117,11 +124,16 @@ fz_show_glyph_aux(fz_context *ctx, fz_text *text, fz_font *font, fz_matrix trm, 
 	if (text->refs != 1)
 		fz_throw(ctx, FZ_ERROR_ARGUMENT, "cannot modify shared text objects");
 
+    // 创建并添加 fz_text_span 到 text链表 (多个Tj指令的字符串,全部保存在一起)
 	span = fz_add_text_span(ctx, text, font, wmode, bidi_level, markup_dir, lang, trm);
 
+    // 扩容
+    // 单个Tj指令(准确说,样式连续一样的文本,保存在同一个span中) 内显示的有多个字符,fz_text_span->items列表中
 	fz_grow_text_span(ctx, span, 1);
 
+    // unicode编码值
 	span->items[span->len].ucs = ucs;
+    // 字形id
 	span->items[span->len].gid = gid;
 	span->items[span->len].cid = cid;
 	span->items[span->len].x = trm.e;

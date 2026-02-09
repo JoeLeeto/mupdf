@@ -859,7 +859,7 @@ struct fz_context
 	fz_colorspace_context *colorspace;
     // 缓存:图片、字体....
 	fz_store *store;
-    // 字形宽度缓存
+    // 字形缓存
 	fz_glyph_cache *glyph_cache;
 };
 

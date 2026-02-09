@@ -42,7 +42,7 @@ public final class AndroidDrawDevice extends NativeDevice
 	/**
 	 *
 	 * @param bitmap
-	 * @param xOrigin 渲染起点,即渲染page中某一块内容
+	 * @param xOrigin 渲染起点,即渲染page中某一块内容,(缩放后的坐标)
 	 * @param yOrigin
 	 * @param patchX0 Bitmap 范围，Bitmap 偏移量
 	 * @param patchY0
