@@ -88,6 +88,7 @@ pdf_test_outline(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_mark_bit
         // 不修复,直接抛异常
 		if (fixed == NULL)
 		{
+            /*
             // 优化点:不抛异常，注释掉这些代码，解析多少目录就展示多少
 			if (parent_diff)
 				fz_throw(ctx, FZ_ERROR_FORMAT, "Outline parent pointer still bad or missing despite repair");
@@ -95,6 +96,7 @@ pdf_test_outline(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_mark_bit
 				fz_throw(ctx, FZ_ERROR_FORMAT, "Outline prev pointer still bad or missing despite repair");
 			if (last_diff)
 				fz_throw(ctx, FZ_ERROR_FORMAT, "Outline last pointer still bad or missing despite repair");
+            */
 		}
 		else if (parent_diff || prev_diff || last_diff)
 		{
@@ -613,7 +615,9 @@ fz_outline_iterator *pdf_new_outline_iterator(fz_context *ctx, pdf_document *doc
 			}
 			fz_catch(ctx)
 			{
+                // 已经修复过了,还是有问题了
 				if (fixed)
+                    // 放弃操作——恢复到之前的操作开始阶段
 					pdf_abandon_operation(ctx, doc);
 				fz_rethrow(ctx);
 			}
@@ -629,13 +633,15 @@ fz_outline_iterator *pdf_new_outline_iterator(fz_context *ctx, pdf_document *doc
 	iter->super.del = pdf_outline_iterator_del;
 	iter->super.next = pdf_outline_iterator_next;
 	iter->super.prev = pdf_outline_iterator_prev;
-    // 父级目录
+    // 返回父级目录
 	iter->super.up = pdf_outline_iterator_up;
-    // 当前目录的子项
+    // 进入目录,即 当前目录的第一个子项
 	iter->super.down = pdf_outline_iterator_down;
     // 插入目录项
 	iter->super.insert = pdf_outline_iterator_insert;
+    // 更新目录项
 	iter->super.update = pdf_outline_iterator_update;
+    // 释放一个目录项内存
 	iter->super.drop = pdf_outline_iterator_drop;
     // 获取当前目录项的信息
 	iter->super.item = pdf_outline_iterator_item;

@@ -544,6 +544,7 @@ struct pdf_document
 
 	fz_xml_doc *xfa;
 
+    // 操作日志列表
 	pdf_journal *journal;
 };
 

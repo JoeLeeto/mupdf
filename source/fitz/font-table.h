@@ -266,6 +266,28 @@ FONT(noto,	NotoEmoji_Regular_ttf,		"Noto Emoji",		MUPDF_SCRIPT_EMOJI,	FZ_LANG_UN
 
 #endif /* TOFU_NOTO */
 
+// 内嵌字体,如果pdf中文字使用的字体丢失,内容乱码,可去编译脚本去点相关宏,以包含对应的内嵌字体
+// LOCAL_CFLAGS += -DTOFU_CJK  去掉
+// 对应的资源也要编译进来 (会根据resources中的资源,生产对应的generated/resources代码)
+// ( 需要将 resources/fonts/droid/ 或 resources/fonts/han/ 下的字体，以及 resources/cmaps/ 下的映射表转换成 .c 文件，并添加到 Android.mk 的 LOCAL_SRC_FILES 中。)
+// 1. 转换字体文件 (Fonts) 为 .c 文件
+//  MuPDF 源码中包含 scripts/hexdump.sh（Linux）或相关 Python 脚本。 如果 Python 环境正常，可以尝试寻找类似 bin2c.py 的工具。
+// 2.转换CMap映射表
+//  MuPDF通常将CMap转换成专门的结构体头文件(.h),然后通过jni/libmupdf/source/pdf/pdf-cmap-load.c 引用
+//  python jni/libmupdf/scripts/cmapdump.py > jni/libmupdf/source/pdf/pdf-cmap-table.c jni/libmupdf/resources/cmaps/*
+// LOCAL_SRC_FILES += $(wildcard $(MUPDF_PATH)/generated/resources/fonts/han/*.c)
+// LOCAL_SRC_FILES += $(wildcard $(MUPDF_PATH)/generated/resources/fonts/droid/*.c)
+
+/*
+现状分析:
+在您的工程中,jni/libmupdf/source/pdf/cmaps/目录下其实已经存在大量的.h文件(如83pv-RKSJ-H.h)
+如果您只是想让中文生效:不需要手动转换。我已经为您在Android.mk中通过LOCAL_SRC_FILES包含了这些资源,并确保了 pdf-cnhap-load.c能够正确加载它们。
+如果您修改了某个CMap文件:MuPDF采用的是一种名为"CMap-to-C"的解析方式。您可以直接修改对应的.h头文件里的statiocconst pdf_range数组,或者使
+用上述Python脚本重新生成。
+
+# 包含生成的 CMap 表（如果使用了独立的 .c 文件）
+LOCAL_SRC_FILES += $(wildcard $(MUPDF_SRC_PATH)/generated/resources/cmaps/*.c)
+ * */
 #ifndef TOFU_CJK
 #ifndef TOFU_CJK_EXT
 #ifndef TOFU_CJK_LANG

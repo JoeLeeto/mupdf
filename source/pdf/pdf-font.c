@@ -816,6 +816,7 @@ pdf_load_simple_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict)
 		basefont = pdf_dict_get_name(ctx, dict, PDF_NAME(BaseFont));
 
 		descriptor = pdf_dict_get(ctx, dict, PDF_NAME(FontDescriptor));
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_simple_font,descriptor = %p",descriptor);
 		if (descriptor)
 			pdf_load_font_descriptor(ctx, doc, fontdesc, descriptor, NULL, basefont, 0);
 		else
@@ -1222,7 +1223,7 @@ load_cid_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_obj *encodi
 
         // 获取 字体名称
 		basefont = pdf_dict_get_name(ctx, dict, PDF_NAME(BaseFont));
-        __android_log_print(ANDROID_LOG_ERROR, "xzc", "load_cid_font,basefont、fontname = %s",basefont);
+        __android_log_print(ANDROID_LOG_ERROR, "xzc", "load_cid_font,basefont、fontname = %s,Encoding = %p",basefont,encoding);
 		{
 			pdf_obj *cidinfo;
 			const char *reg, *ord;
@@ -1246,6 +1247,7 @@ load_cid_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_obj *encodi
 
 		if (pdf_is_name(ctx, encoding))
 		{
+            // 加载cmap
 			cmap = pdf_load_system_cmap(ctx, pdf_to_name(ctx, encoding));
 		}
 		else if (pdf_is_indirect(ctx, encoding))
@@ -1254,6 +1256,7 @@ load_cid_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict, pdf_obj *encodi
 		}
 		else
 		{
+            __android_log_print(ANDROID_LOG_ERROR, "xzc", "load_cid_font,font missing encoding");
 			fz_throw(ctx, FZ_ERROR_SYNTAX, "font missing encoding");
 		}
 
@@ -1479,6 +1482,48 @@ pdf_load_type0_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict)
 	pdf_obj *encoding;
 	pdf_obj *to_unicode;
 
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_type0_font");
+
+    /**
+     <<
+    /BaseFont /MicrosoftYaHei,Bold
+    /DescendantFonts [
+        <<
+        /BaseFont /MicrosoftYaHei,Bold
+        /CIDSystemInfo
+            <<
+            /Supplement 0
+            /Ordering (Identity)
+            /Registry (Adobe)
+            >>
+        /Subtype /CIDFontType2
+        /FontDescriptor
+            <<
+            /FontName /MicrosoftYaHei,Bold
+            /StemV 0
+            /FontFile2
+                <<
+                /Filter /FlateDecode
+                /Length 90889
+                /Length1 125224
+                >>
+            /Ascent 1058
+            /Flags 32
+            /Descent -261
+            /ItalicAngle 0
+            /FontBBox [-113 -261 1335 1058]
+            /Type /FontDescriptor
+            /CapHeight 1549
+            >>
+        /W [1 [297] 2 [640] 3 [389] 4 [389] 5 [761] 6 [436] 7 [285] 8 [616] 9 [616] 10 [616] 11 [616] 12 [616] 13 [616] 14 [616] 15 [616] 16 [616] 17 [616] 18 [751] 19 [673] 20 [571] 21 [692] 22 [546] 23 [848] 24 [657] 25 [818] 26 [601] 27 [625] 28 [577] 29 [516] 30 [664] 31 [582] 32 [405] 33 [664] 34 [295] 35 [295] 36 [981] 37 [647] 38 [657] 39 [666] 40 [423] 41 [414] 42 [647] 43 [851] 44 [584] 288 [1000] 276 [1000] 51 [1000] 52 [1000] 53 [1000] 54 [1000] 55 [1000] 56 [1000] 57 [1000] 58 [1000] 59 [1000] 60 [1000] 61 [1000] 62 [1000] 63 [1000] 64 [1000] 65 [1000] 66 [1000] 67 [1000] 68 [1000] 69 [1000] 70 [1000] 71 [1000] 72 [1000] 73 [1000] 74 [1000] 75 [1000] 76 [1000] 77 [1000] 78 [1000] 79 [1000] 80 [1000] 81 [1000] 82 [1000] 83 [1000] 277 [1000] 84 [1000] 85 [1000] 86 [1000] 87 [1000] 88 [1000] 89 [1000] 90 [1000] 91 [1000] 92 [1000] 93 [1000] 94 [1000] 95 [1000] 96 [1000] 97 [1000] 98 [1000] 99 [1000] 100 [1000] 101 [1000] 102 [1000] 103 [1000] 104 [1000] 105 [1000] 106 [1000] 107 [1000] 108 [1000] 109 [1000] 110 [1000] 111 [1000] 112 [1000] 113 [1000] 114 [1000] 115 [1000] 116 [1000] 117 [1000] 118 [1000] 119 [1000] 120 [1000] 121 [1000] 122 [1000] 123 [1000] 124 [1000] 125 [1000] 126 [1000] 127 [1000] 128 [1000] 129 [1000] 130 [1000] 131 [1000] 278 [1000] 132 [1000] 133 [1000] 134 [1000] 135 [1000] 136 [1000] 137 [1000] 138 [1000] 139 [1000] 140 [1000] 141 [1000] 142 [1000] 143 [1000] 144 [1000] 145 [1000] 146 [1000] 147 [1000] 148 [1000] 149 [1000] 150 [1000] 151 [1000] 152 [1000] 153 [1000] 154 [1000] 155 [1000] 156 [1000] 279 [1000] 280 [1000] 281 [1000] 282 [1000] 283 [1000] 284 [1000] 157 [1000] 158 [1000] 159 [1000] 160 [1000] 161 [1000] 162 [1000] 163 [1000] 164 [1000] 165 [1000] 166 [1000] 167 [1000] 168 [1000] 169 [1000] 170 [1000] 171 [1000] 172 [1000] 173 [1000] 174 [1000] 175 [1000] 176 [1000] 177 [1000] 178 [1000] 179 [1000] 180 [1000] 181 [1000] 182 [1000] 183 [1000] 184 [1000] 185 [1000] 186 [1000] 187 [1000] 188 [1000] 189 [1000] 190 [1000] 191 [1000] 192 [1000] 193 [1000] 285 [1000] 194 [1000] 195 [1000] 196 [1000] 197 [1000] 198 [1000] 199 [1000] 200 [1000] 201 [1000] 202 [1000] 203 [1000] 204 [1000] 205 [1000] 206 [1000] 207 [1000] 208 [1000] 209 [1000] 210 [1000] 211 [1000] 212 [1000] 213 [1000] 214 [1000] 215 [1000] 216 [1000] 217 [1000] 218 [1000] 219 [1000] 220 [1000] 221 [1000] 222 [1000] 223 [1000] 224 [1000] 225 [1000] 226 [1000] 227 [1000] 228 [1000] 229 [1000] 230 [1000] 231 [1000] 232 [1000] 233 [1000] 234 [1000] 235 [1000] 236 [1000] 237 [1000] 238 [1000] 239 [1000] 240 [1000] 241 [1000] 242 [1000] 286 [1000] 243 [1000] 244 [1000] 245 [1000] 246 [1000] 287 [1000] 247 [1000] 248 [1000] 249 [1000] 250 [1000] 251 [1000] 252 [1000] 253 [1000] 254 [1000] 255 [1000] 256 [1000] 257 [1000] 258 [1000] 259 [1000] 260 [1000] 261 [1000] 262 [1000] 263 [1000] 264 [1000] 265 [1000] 266 [1000] 267 [1000] 268 [1000] 269 [1000] 270 [1000] 271 [1000] 272 [1000] 273 [1000] 274 [1000] 275 [1000] 45 [1000] 46 [1000] 47 [1000] 48 [1000] 49 [1000] 50 [1000]]
+        /Type /Font
+        >>]
+    /Subtype /Type0
+    /Encoding /Identity-H
+    /Length 90891
+    /Type /Font
+    >>
+     * */
     // DescendantFonts 字段, 值为数组
     // /DescendantFonts [59 0 R]
 	dfonts = pdf_dict_get(ctx, dict, PDF_NAME(DescendantFonts));
@@ -1505,6 +1550,7 @@ pdf_load_type0_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict)
     >>
      */
 	subtype = pdf_dict_get(ctx, dfont, PDF_NAME(Subtype));
+    // 有的Type2字体,丢失Encoding、ToUnicode字段
 	encoding = pdf_dict_get(ctx, dict, PDF_NAME(Encoding));
 	to_unicode = pdf_dict_get(ctx, dict, PDF_NAME(ToUnicode));
 
@@ -1512,6 +1558,8 @@ pdf_load_type0_font(fz_context *ctx, pdf_document *doc, pdf_obj *dict)
 		return load_cid_font(ctx, doc, dfont, encoding, to_unicode);
 	if (pdf_is_name(ctx, subtype) && pdf_name_eq(ctx, subtype, PDF_NAME(CIDFontType2)))
 		return load_cid_font(ctx, doc, dfont, encoding, to_unicode);
+
+    __android_log_print(ANDROID_LOG_ERROR, "xzc", "pdf_load_type0_font,unknown cid font type");
 	fz_throw(ctx, FZ_ERROR_SYNTAX, "unknown cid font type");
 }
 
@@ -1722,16 +1770,16 @@ pdf_load_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *dict)
             /Type /Font
             /FontDescriptor 11 0 R
             /CharProcs
-            <<
-            /g2B73 42 0 R
-            /g0 13 0 R
-            >>
+                <<
+                /g2B73 42 0 R
+                /g0 13 0 R
+                >>
             /FontBBox [100 120 900 -880]
             /Encoding
-            <<
-            /Type /Encoding
-            /Differences [0 /g0 /g0 /g0 /g0 /g0 /g0 /g0 ....]
-            >>
+                <<
+                /Type /Encoding
+                /Differences [0 /g0 /g0 /g0 /g0 /g0 /g0 /g0 ....]
+                >>
             /FontMatrix [0.001 0 0 -0.001 0 0]
             /ToUnicode 43 0 R
             /LastChar 158
@@ -1747,7 +1795,7 @@ pdf_load_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *dict)
             // 直接用FontDescriptor 间接对象做key，相同名称，不同内容流，FontDescriptor对象肯定不同
             //      但是即使/FontDescriptor相同，Type3字体中，/Differences、/LastChar、【/ToUnicode】 存在差异
             //fontName = descriptor;
-            //  通过/ToUnicode缓存,基本无线,每个都不一样
+            //  通过/ToUnicode缓存,基本无效,每个都不一样
             //fontName = pdf_dict_get(ctx, dict, PDF_NAME(ToUnicode));
         }
 
@@ -1758,7 +1806,8 @@ pdf_load_font(fz_context *ctx, pdf_document *doc, pdf_obj *rdb, pdf_obj *dict)
     //      可能在FontDescriptor中,存在/FontName
     if(baseFont)
     {
-        tmp_key = baseFont;
+        // 不行,还是有问题,baseFont相同,字体不一定相同,导致字符找不到,渲染空白
+        //tmp_key = baseFont;
     }
     else
     {

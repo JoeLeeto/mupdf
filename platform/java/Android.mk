@@ -53,6 +53,7 @@ LOCAL_C_INCLUDES := $(MUPDF_PATH)/include
 
 LOCAL_CFLAGS += -ffunction-sections -fdata-sections
 LOCAL_CFLAGS += -D_FILE_OFFSET_BITS=32
+# 去掉宏,以添加对应的内嵌字体
 LOCAL_CFLAGS += -DTOFU_NOTO
 LOCAL_CFLAGS += -DTOFU_CJK
 LOCAL_CFLAGS += -DTOFU_SIL

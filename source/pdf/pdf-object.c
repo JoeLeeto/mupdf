@@ -1447,6 +1447,7 @@ void pdf_abandon_operation(fz_context *ctx, pdf_document *doc)
 	swap_fragments(ctx, doc, entry);
 
 	/* And discard entry. */
+    // 回退一个操作记录
 	if (entry->prev == NULL)
 	{
 		doc->journal->pending = NULL;

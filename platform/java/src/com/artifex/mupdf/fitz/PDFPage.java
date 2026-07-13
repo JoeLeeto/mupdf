@@ -42,6 +42,7 @@ public class PDFPage extends Page
 
 	public static final int REDACT_IMAGE_NONE = 0;
 	public static final int REDACT_IMAGE_REMOVE = 1;
+	// 不删除整张图片，只是把被遮挡的那几个像素点抹掉（最高级、最安全的脱敏）。
 	public static final int REDACT_IMAGE_PIXELS = 2;
 	public static final int REDACT_IMAGE_REMOVE_UNLESS_INVISIBLE = 3;
 
@@ -49,9 +50,18 @@ public class PDFPage extends Page
 	public static final int REDACT_LINE_ART_REMOVE_IF_COVERED = 1;
 	public static final int REDACT_LINE_ART_REMOVE_IF_TOUCHED = 2;
 
+	// 彻底从文档流中剔除对应的字符指令
 	public static final int REDACT_TEXT_REMOVE = 0;
 	public static final int REDACT_TEXT_NONE = 1;
 
+	/**
+	 *
+	 * @param blackBoxes 是否在删除的地方画黑框（通常脱敏后会留下一块黑）
+	 * @param imageMethod 图片处理方式（彻底删除图片、还是只把那部分像素变黑）
+	 * @param lineArt 线条/矢量图处理方式
+	 * @param text 文本处理方式（默认是 REDACT_TEXT_REMOVE，即物理删除）
+	 * @return
+	 */
 	public native boolean applyRedactions(boolean blackBoxes, int imageMethod, int lineArt, int text);
 
 	public boolean applyRedactions() {
